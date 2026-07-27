@@ -242,7 +242,9 @@
       const force = moved < 12 ? TAP_FORCE : instantForce();
       const x = padX(last.x);
 
-      socket.emit('drop', { x, force });
+      // volatile: a drop is realtime input — discard instead of buffering while
+      // disconnected, so a cellular blip doesn't replay a burst of stale drops
+      socket.volatile.emit('drop', { x, force });
       if (navigator.vibrate) navigator.vibrate(30);
     }
     pad.addEventListener('pointerup', endTouch);
@@ -251,6 +253,11 @@
     // block page scroll/zoom gestures
     document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
     document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+    // free the slot immediately when the tab is closed/left (3 slots — don't hold one hostage),
+    // and reconnect when the page is restored from bfcache
+    window.addEventListener('pagehide', () => socket.disconnect());
+    window.addEventListener('pageshow', () => { if (!socket.connected) socket.connect(); });
   </script>
 </body>
 </html>

@@ -66,7 +66,25 @@ app.get('/health', (req, res) => {
 });
 
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: '*' } });
+const io = new Server(server, {
+  cors: { origin: '*' },
+  // Tight heartbeat: locked/backgrounded phones must free their slot fast
+  // (only 3 slots; socket.io defaults would keep a dead connection ~45s).
+  pingInterval: 10000,
+  pingTimeout: 8000,
+});
+
+// FIFO of socket.ids waiting for a slot while all 3 are taken.
+const waiting = [];
+
+function assignSlot(socket) {
+  const slot = takeSlot(socket.id);
+  if (!slot) return false;
+  socket.data.slot = slot;
+  socket.emit('assigned', { ...slot, rgb: hexToRgb(slot.color) });
+  io.emit('players', { count: playerCount() });
+  return true;
+}
 
 io.on('connection', (socket) => {
   // A connection becomes a "player" only after it sends 'join'.
@@ -74,19 +92,19 @@ io.on('connection', (socket) => {
   socket.data.slot = null;
 
   socket.on('join', () => {
-    const slot = takeSlot(socket.id);
-    if (!slot) {
-      socket.emit('full', { count: playerCount() });
-      console.log(`Join refused (full) '${socket.id}'`);
+    if (socket.data.slot) return; // already assigned
+    if (assignSlot(socket)) {
+      console.log(`Joined ${socket.data.slot.id} '${socket.id}', players: ${playerCount()}`);
       return;
     }
-    socket.data.slot = slot;
-    socket.emit('assigned', { ...slot, rgb: hexToRgb(slot.color) });
-    io.emit('players', { count: playerCount() });
-    console.log(`Joined ${slot.id} '${socket.id}', players: ${playerCount()}`);
+    if (!waiting.includes(socket.id)) waiting.push(socket.id);
+    socket.emit('full', { count: playerCount() });
+    console.log(`Join queued (full) '${socket.id}', waiting: ${waiting.length}`);
   });
 
   socket.on('drop', (payload = {}) => {
+    // default param only covers undefined — a null payload must not crash a public server
+    if (!payload || typeof payload !== 'object') payload = {};
     const slot = socket.data.slot;
     if (!slot) return; // spectator / not joined
 
@@ -114,11 +132,24 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
-    if (socket.data.slot) {
-      freeSlot(socket.id);
-      io.emit('players', { count: playerCount() });
-      console.log(`Left ${socket.data.slot.id} '${socket.id}', players: ${playerCount()}`);
+    const qi = waiting.indexOf(socket.id);
+    if (qi !== -1) waiting.splice(qi, 1);
+    if (!socket.data.slot) return;
+
+    const slotId = socket.data.slot.id;
+    freeSlot(socket.id);
+    lastDrop.delete(slotId); // don't hand the leaver's cooldown to the next occupant
+    console.log(`Left ${slotId} '${socket.id}', players: ${playerCount()}`);
+
+    // Promote the longest-waiting client, as promised by the "자리 없음" overlay.
+    while (waiting.length) {
+      const next = io.sockets.sockets.get(waiting.shift());
+      if (next && assignSlot(next)) {
+        console.log(`Promoted '${next.id}' to ${next.data.slot.id}, players: ${playerCount()}`);
+        break;
+      }
     }
+    io.emit('players', { count: playerCount() });
   });
 });
 
