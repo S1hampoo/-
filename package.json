@@ -1,0 +1,19 @@
+{
+  "name": "balldrop-web",
+  "version": "0.1.0",
+  "description": "Mobile web trigger layer for Unreal ball-drop signage (SocketIOClient-Unreal)",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.3"
+  }
+}

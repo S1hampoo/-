@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>BALL DROP</title>
+  <style>
+    :root {
+      --accent: #4a4a5a;      /* overridden per player on assign */
+      --accent-rgb: 74, 74, 90;
+      --bg: #08080c;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden;
+      background: var(--bg);
+      color: #eaeaf0;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      user-select: none; -webkit-user-select: none;
+    }
+    body {
+      display: flex; flex-direction: column;
+      background-image:
+        linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);
+      background-size: 34px 34px;
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 18px; font-size: 13px; letter-spacing: .12em;
+    }
+    .badge {
+      display: flex; align-items: center; gap: 9px;
+      font-weight: 700; font-size: 20px; letter-spacing: .14em;
+    }
+    .dot {
+      width: 13px; height: 13px; border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 14px 2px var(--accent);
+    }
+    .status { opacity: .55; }
+    .status.live { color: #57e389; opacity: 1; }
+    .status.down { color: #ff5c5c; opacity: 1; }
+
+    #pad {
+      position: relative; flex: 1; margin: 6px 16px 22px;
+      border: 1px solid rgba(var(--accent-rgb), .35);
+      border-radius: 26px;
+      background:
+        radial-gradient(120% 80% at 50% 0%, rgba(var(--accent-rgb), .18), transparent 60%);
+      box-shadow: inset 0 0 60px rgba(var(--accent-rgb), .12);
+      touch-action: none; overflow: hidden;
+      transition: opacity .15s;
+    }
+    #pad .hint {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 10px;
+      text-align: center; pointer-events: none;
+    }
+    #pad .hint .big {
+      font-size: 26px; font-weight: 800; letter-spacing: .18em;
+      color: var(--accent); text-shadow: 0 0 22px var(--accent);
+    }
+    #pad .hint .sub { font-size: 13px; letter-spacing: .1em; opacity: .5; }
+
+    /* live guide line following the finger x */
+    #guide {
+      position: absolute; top: 0; bottom: 0; width: 2px;
+      background: var(--accent); box-shadow: 0 0 16px var(--accent);
+      opacity: 0; transition: opacity .1s; pointer-events: none;
+    }
+    #xread {
+      position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+      font-size: 12px; letter-spacing: .1em; opacity: 0; transition: opacity .1s;
+    }
+
+    /* force meter at the bottom of the pad */
+    #meter {
+      position: absolute; left: 0; right: 0; bottom: 0; height: 8px;
+      background: rgba(255,255,255,.06);
+    }
+    #meterfill {
+      height: 100%; width: 0%;
+      background: var(--accent); box-shadow: 0 0 14px var(--accent);
+      transition: width .05s linear;
+    }
+
+    /* cooldown veil */
+    #cooldown {
+      position: absolute; inset: 0; display: none;
+      align-items: center; justify-content: center;
+      background: rgba(8,8,12,.72); font-size: 15px; letter-spacing: .1em;
+      color: var(--accent);
+    }
+
+    /* full-screen states (waiting / full / disconnected) */
+    #overlay {
+      position: absolute; inset: 0; display: none;
+      flex-direction: column; align-items: center; justify-content: center;
+      gap: 14px; text-align: center; padding: 30px; background: var(--bg);
+      z-index: 5;
+    }
+    #overlay .title { font-size: 24px; font-weight: 800; letter-spacing: .12em; }
+    #overlay .desc { font-size: 14px; opacity: .55; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="badge"><span class="dot"></span><span id="pid">–</span></div>
+    <div class="status" id="status">연결 중…</div>
+  </div>
+
+  <div id="pad">
+    <div id="guide"></div>
+    <div id="xread">x 0.0</div>
+    <div class="hint">
+      <div class="big">DROP</div>
+      <div class="sub">터치한 위치 = 낙하 지점 · 아래로 튕기면 세게</div>
+    </div>
+    <div id="meter"><div id="meterfill"></div></div>
+    <div id="cooldown">RELOAD…</div>
+  </div>
+
+  <div id="overlay">
+    <div class="title" id="ovtitle"></div>
+    <div class="desc" id="ovdesc"></div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const SPAWN_X_RANGE = 10;
+    const MAX_FLICK_V = 3.0;   // px/ms considered "max force"
+    const TAP_FORCE = 0.2;     // gentle drop when barely moved
+
+    const socket = io();
+    const $ = (id) => document.getElementById(id);
+    const pad = $('pad'), guide = $('guide'), xread = $('xread');
+    const meterfill = $('meterfill'), cooldownEl = $('cooldown');
+    const overlay = $('overlay');
+
+    let joined = false;
+    let locked = false; // during cooldown
+
+    function setAccent(hex, rgb) {
+      document.documentElement.style.setProperty('--accent', hex);
+      document.documentElement.style.setProperty('--accent-rgb', `${rgb.r*255|0}, ${rgb.g*255|0}, ${rgb.b*255|0}`);
+    }
+    function showOverlay(title, desc) {
+      $('ovtitle').textContent = title;
+      $('ovdesc').textContent = desc;
+      overlay.style.display = 'flex';
+    }
+    function hideOverlay() { overlay.style.display = 'none'; }
+
+    // --- socket lifecycle ---
+    socket.on('connect', () => {
+      $('status').textContent = '접속됨';
+      $('status').className = 'status live';
+      socket.emit('join');
+    });
+    socket.on('assigned', ({ id, color, rgb }) => {
+      joined = true;
+      $('pid').textContent = id;
+      setAccent(color, rgb);
+      hideOverlay();
+    });
+    socket.on('full', () => {
+      joined = false;
+      showOverlay('자리 없음', '지금은 3명이 플레이 중입니다.\n한 명이 나가면 자동으로 참여됩니다.');
+    });
+    socket.on('players', ({ count }) => {
+      if (!joined) $('status').textContent = `대기 (${count}/3)`;
+    });
+    socket.on('dropped', ({ cooldown }) => startCooldown(cooldown));
+    socket.on('cooldown', () => { /* server rejected: stay locked visual */ });
+    socket.on('disconnect', () => {
+      $('status').textContent = '연결 끊김';
+      $('status').className = 'status down';
+      showOverlay('연결 끊김', '네트워크를 확인하세요.\n자동으로 다시 연결합니다.');
+    });
+
+    function startCooldown(ms) {
+      locked = true;
+      pad.style.opacity = '.5';
+      cooldownEl.style.display = 'flex';
+      setTimeout(() => {
+        locked = false;
+        pad.style.opacity = '1';
+        cooldownEl.style.display = 'none';
+      }, ms);
+    }
+
+    // --- touch / flick interaction ---
+    let active = false, start = null, last = null, samples = [];
+
+    function padX(clientX) {
+      const r = pad.getBoundingClientRect();
+      const p = (clientX - r.left) / r.width;      // 0..1
+      return Math.max(-SPAWN_X_RANGE, Math.min(SPAWN_X_RANGE, (p * 2 - 1) * SPAWN_X_RANGE));
+    }
+    function moveGuide(clientX) {
+      const r = pad.getBoundingClientRect();
+      guide.style.left = (clientX - r.left) + 'px';
+      guide.style.opacity = '1';
+      const x = padX(clientX);
+      xread.style.opacity = '1';
+      xread.textContent = 'x ' + x.toFixed(1);
+    }
+    function instantForce() {
+      if (samples.length < 2) return 0;
+      const a = samples[Math.max(0, samples.length - 4)];
+      const b = samples[samples.length - 1];
+      const dt = b.t - a.t, dy = b.y - a.y;      // downward positive
+      const v = dt > 0 ? dy / dt : 0;
+      return Math.max(0, Math.min(1, v / MAX_FLICK_V));
+    }
+
+    pad.addEventListener('pointerdown', (e) => {
+      if (!joined || locked) return;
+      active = true;
+      pad.setPointerCapture(e.pointerId);
+      start = last = { x: e.clientX, y: e.clientY, t: performance.now() };
+      samples = [{ y: e.clientY, t: start.t }];
+      moveGuide(e.clientX);
+    });
+    pad.addEventListener('pointermove', (e) => {
+      if (!active) return;
+      last = { x: e.clientX, y: e.clientY, t: performance.now() };
+      samples.push({ y: e.clientY, t: last.t });
+      if (samples.length > 8) samples.shift();
+      moveGuide(e.clientX);
+      meterfill.style.width = (instantForce() * 100).toFixed(0) + '%';
+    });
+    function endTouch(e) {
+      if (!active) return;
+      active = false;
+      guide.style.opacity = '0';
+      xread.style.opacity = '0';
+      meterfill.style.width = '0%';
+
+      const moved = Math.abs(last.y - start.y) + Math.abs(last.x - start.x);
+      const force = moved < 12 ? TAP_FORCE : instantForce();
+      const x = padX(last.x);
+
+      socket.emit('drop', { x, force });
+      if (navigator.vibrate) navigator.vibrate(30);
+    }
+    pad.addEventListener('pointerup', endTouch);
+    pad.addEventListener('pointercancel', () => { active = false; guide.style.opacity='0'; xread.style.opacity='0'; meterfill.style.width='0%'; });
+
+    // block page scroll/zoom gestures
+    document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
+  </script>
+</body>
+</html>
