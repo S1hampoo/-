@@ -1,2 +1,6 @@
 node_modules/
 .DS_Store
+
+# UE build body extracted from Releases — never commit (exceeds GitHub's 100MB file limit)
+Engine/
+MyProject4/
