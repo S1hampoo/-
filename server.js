@@ -60,9 +60,10 @@ function playerCount() {
 const app = express();
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Render health check + wake-up ping target (free tier sleeps when idle)
+// Render health check + wake-up ping target (free tier sleeps when idle).
+// `clients` counts every socket (players + Unreal): players 0 / clients 1 => Unreal is on.
 app.get('/health', (req, res) => {
-  res.json({ ok: true, players: playerCount() });
+  res.json({ ok: true, players: playerCount(), clients: io.engine.clientsCount });
 });
 
 const server = http.createServer(app);
@@ -90,6 +91,7 @@ io.on('connection', (socket) => {
   // A connection becomes a "player" only after it sends 'join'.
   // Unreal just listens for 'BallDrop' and never joins, so it holds no slot.
   socket.data.slot = null;
+  console.log(`Connected '${socket.id}', sockets: ${io.engine.clientsCount}`);
 
   socket.on('join', () => {
     if (socket.data.slot) return; // already assigned
