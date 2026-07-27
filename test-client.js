@@ -29,13 +29,14 @@ setTimeout(() => {
   setTimeout(() => {
     const p = players.find((s) => s.slotId && s.connected);
     if (p) p.disconnect();
-  }, 600);
+  }, 1000);
 
   // null payload must not crash the server; sent after cooldown, lands as x=0 force=0 (+1 drop)
+  // (generous delay: over WAN the initial drops arrive late, shifting the cooldown window)
   setTimeout(() => {
     const p = players.find((s) => s.slotId && s.connected && !s.wasFull);
     if (p) p.emit('drop', null);
-  }, 1300);
+  }, 2600);
 
   setTimeout(() => {
     console.log('assigned slots:', results.assigned.sort().join(', '));
@@ -45,5 +46,5 @@ setTimeout(() => {
     const ok = results.assigned.length === 4 && results.full === 1 && results.balldrops.length === 5;
     console.log(ok ? '\nPASS' : '\nFAIL');
     process.exit(ok ? 0 : 1);
-  }, 1900);
+  }, 4200);
 }, 300);
