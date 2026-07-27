@@ -26,11 +26,10 @@
 
 ## Unreal 빌드 실행
 
-빌드 본체는 [Releases](../../releases)의 zip 2개로 나뉘어 있다. **같은 폴더에 둘 다 풀면 완전한 빌드**가 된다.
+**git pull만으로는 실행 안 된다** — 루트의 `MyProject4.exe`는 150KB 런처 스텁이고, 본체는 100MB 한도 때문에 [Releases](../../releases)에 있다. 본체 없이 런처만 실행하면 `CreateProcess() returned 2`(파일 없음) 에러.
 
-1. `MyProject4-Win64-build_no-exe.zip` — Engine redist·Paks·DLL 등 전체 (실행 본체 제외)
-2. `MyProject4-Win64-exe-only.zip` — 실행 본체. 압축 해제 후 `MyProject4/Binaries/Win64/MyProject4.exe` 위치에 있어야 함
-3. 루트의 `MyProject4.exe`(런처) 실행 → SocketIOClient가 서버로 접속해 `Player{n}_BallDrop` 수신
+1. Releases의 zip 2개(`…build_no-exe.zip` + `…exe-only.zip`)를 받아 **repo 폴더에 그대로 풀기** — 둘 다 폴더 구조를 포함하고 있어 풀기만 하면 제 위치(`Engine/`, `MyProject4/`)에 들어간다.
+2. 루트의 `MyProject4.exe`(런처) 실행 → SocketIOClient가 서버로 접속해 `Player{n}_BallDrop` 수신
 
 > 대용량 파일은 repo 웹 업로드(25MB 제한)가 아니라 **Releases 웹 업로드(파일당 2GB)** 를 쓸 것.
 
