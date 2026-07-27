@@ -1,15 +1,40 @@
-# balldrop-web
+# Ball-Drop 인터랙션 프로토타입
 
-Unreal 볼-드롭 사이니지용 **웹 트리거 레이어**.
-관객이 모바일 브라우저로 접속 → 패드 터치/플릭 → Socket.IO로 Unreal에 `Player{n}_BallDrop` 발신 → 공 스폰.
+관객 폰(모바일 웹) → Socket.IO 서버 → **Unreal 전광판** 연결 검증용 프로토타입.
+중앙 미디어아트 공모전(팀 에이랩 — 송해민·강준혁) 인터랙션 파이프라인의 테스트 베드로,
+폰 터치가 UE 화면의 공 스폰까지 이어지는 end-to-end 연결을 검증한다.
 
 ```
-[모바일 웹]  --drop(x,force)-->  [이 서버 :3000]  --Player1_BallDrop-->  [Unreal / SocketIOClient-Unreal]
-  P1/P2/P3                        슬롯배정·쿨다운       Player2_BallDrop        공 스폰 (색은 이벤트별로 이미 바인딩)
-                                                     Player3_BallDrop
+[모바일 웹]  --drop(x,force)-->  [Node/Socket.IO 서버]  --Player1_BallDrop-->  [Unreal / SocketIOClient-Unreal]
+  P1/P2/P3                        슬롯배정·쿨다운·대기큐     Player2_BallDrop        공 스폰 (색은 이벤트별로 이미 바인딩)
+                                                          Player3_BallDrop
 ```
 
-## 실행
+- **웹 레이어 (해민)**: 이 저장소의 서버·모바일 웹·배포 설정
+- **Unreal (준혁)**: 패키지 빌드 — 스텁·매니페스트는 저장소 루트, 본체는 Releases
+
+## 저장소 구성
+
+| 경로 | 내용 |
+|------|------|
+| `server.js` · `public/` | 웹 트리거 레이어 — Node + Socket.IO 서버, 모바일 터치 패드 UI |
+| `test-client.js` | 스모크 테스트 (4인 접속 + Unreal 리스너 시뮬레이션) |
+| `render.yaml` | Render 배포 블루프린트 (셀룰러 접속용 공개 서버) |
+| `MyProject4.exe` · `Manifest_*.txt` | UE 패키지 빌드의 루트 파일 (런처 스텁 150KB·매니페스트) |
+| `docs/` | 프로토타입 스크린샷·녹화 |
+| [Releases](../../releases) | **UE 빌드 본체** — GitHub 100MB 파일 한도 초과분 (아래 참조) |
+
+## Unreal 빌드 실행
+
+빌드 본체는 [Releases](../../releases)의 zip 2개로 나뉘어 있다. **같은 폴더에 둘 다 풀면 완전한 빌드**가 된다.
+
+1. `MyProject4-Win64-build_no-exe.zip` — Engine redist·Paks·DLL 등 전체 (실행 본체 제외)
+2. `MyProject4-Win64-exe-only.zip` — 실행 본체. 압축 해제 후 `MyProject4/Binaries/Win64/MyProject4.exe` 위치에 있어야 함
+3. 루트의 `MyProject4.exe`(런처) 실행 → SocketIOClient가 서버로 접속해 `Player{n}_BallDrop` 수신
+
+> 대용량 파일은 repo 웹 업로드(25MB 제한)가 아니라 **Releases 웹 업로드(파일당 2GB)** 를 쓸 것.
+
+## 웹 서버 실행 (로컬)
 
 ```bash
 npm install
@@ -25,9 +50,8 @@ npm start
 같은 Wi-Fi 제약 없이 **셀룰러(LTE/5G)에서도 접속**하려면 이 서버를 Render 무료 웹서비스로 올린다.
 repo에 `render.yaml`이 들어있어서 Blueprint로 붙이면 설정 없이 배포된다.
 
-1. 이 repo를 GitHub에 push.
-2. [render.com](https://render.com) → **New → Blueprint** → repo 선택 → Apply. (또는 New → Web Service, Build `npm install` / Start `npm start`)
-3. 배포되면 `https://<서비스명>.onrender.com` URL이 생김. 이게 폰·Unreal 공용 접속 주소.
+1. [render.com](https://render.com) → **New → Blueprint** → 이 repo 선택 → Apply. (또는 New → Web Service, Build `npm install` / Start `npm start`)
+2. 배포되면 `https://<서비스명>.onrender.com` URL이 생김. 이게 폰·Unreal 공용 접속 주소.
 
 배포 후 접속 주소:
 
@@ -80,20 +104,22 @@ repo에 `render.yaml`이 들어있어서 Blueprint로 붙이면 설정 없이 �
 |------|--------|---------|
 | 웹 → 서버 | `join` | (없음) — 슬롯 요청 |
 | 서버 → 웹 | `assigned` | `{ id, color, rgb }` |
-| 서버 → 웹 | `full` | 자리 없음 (관람 모드) |
+| 서버 → 웹 | `full` | 자리 없음 → 대기 큐 등록 (자리 나면 자동 배정) |
 | 웹 → 서버 | `drop` | `{ x, force }` |
 | 서버 → **Unreal** | `Player{n}_BallDrop` | 위 payload |
 
 ## 설계 메모
 
 - **슬롯 3개**: 웹 클라가 `join` 하면 P1/P2/P3 중 빈 자리 배정. 슬롯이 곧 emit할 이벤트를 결정. Unreal은 `join` 안 하므로 슬롯 안 먹음.
-- **쿨다운**: 플레이어별 `COOLDOWN_MS`(기본 800ms) 서버측 강제 → 연속 스팸 차단.
-- **4번째 접속**: `full` → 폰에 "자리 없음" 표시, 한 명 나가면 자동 참여.
+- **대기 큐**: 4번째 이후 접속은 FIFO 대기, 자리가 나면 오래 기다린 순으로 자동 승격.
+- **쿨다운**: 플레이어별 `COOLDOWN_MS`(기본 800ms) 서버측 강제 → 연속 스팸 차단. 슬롯 반납 시 잔여 쿨다운은 초기화.
+- **셀룰러 대비**: ping 10s/8s(죽은 연결이 슬롯을 오래 못 잡게), 드롭은 volatile emit(끊김 중 입력은 버림), 탭 이탈 시 즉시 슬롯 반납.
 - 핀볼 룰 확정 시 `drop` payload와 `Player{n}_BallDrop` payload만 확장하면 됨 (스키마 한 곳).
 
 ## 스모크 테스트
 
 ```bash
 npm start                     # 다른 터미널에서
-node test-client.js           # 4명 접속 + Unreal 리스너 시뮬레이션 -> PASS
+node test-client.js           # 4명 접속 + 대기 승격 + null 내성 + Unreal 리스너 시뮬 -> PASS
+URL=https://<서비스명>.onrender.com node test-client.js   # 배포된 서버 검증
 ```
