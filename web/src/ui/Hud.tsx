@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useUiStore, type Phase } from '../store';
+import { isMuted, toggleMute } from '../audio/sound';
+
+function MuteButton() {
+  const [muted, setMuted] = useState(isMuted());
+  return (
+    <button className="sticker mutebtn" onPointerDown={() => setMuted(toggleMute())}>
+      {muted ? '🔇' : '🔊'}
+    </button>
+  );
+}
 
 // phase progress bar pinned to the very top — drains as the generation runs out
 function TimeBar({ endsAt, duration }: { endsAt: number; duration: number }) {
@@ -79,6 +89,7 @@ export function Hud() {
         </div>
         <div className={`sticker status ${phase}`}>{statusText(phase, waitingCount)}</div>
       </div>
+      <MuteButton />
 
       {live && seedsCount > 0 && <div className="sticker seeds">이월 씨앗 {seedsCount} ✦</div>}
       {live && <div className="sticker hint">터치한 위치 = 낙하 지점 · 아래로 튕기면 세게 ✦</div>}

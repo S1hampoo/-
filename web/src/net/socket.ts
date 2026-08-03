@@ -1,5 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 import { useUiStore, type Deco, type GalleryEntry, type ResultData, type Rgb, type SessionPhase } from '../store';
+import { playSfx, setAmbient } from '../audio/sound';
 
 let socket: Socket | null = null;
 let unlockTimer: ReturnType<typeof setTimeout> | undefined;
@@ -41,7 +42,17 @@ export function initSocket(): void {
   socket.on(
     'phase',
     ({ phase, gen, endsAt, duration, seeds }: { phase: SessionPhase; gen: number; endsAt: number; duration: number; seeds: number }) => {
+      const prev = useUiStore.getState().sessionPhase;
       useUiStore.getState().setSession(phase, gen, endsAt, duration || 60000, seeds);
+      if (phase !== prev) {
+        if (phase === 'result') {
+          playSfx('reveal');
+          setAmbient(false);
+        } else {
+          playSfx('reveal', { rate: 1.4, gain: 0.6 });
+          setAmbient(true);
+        }
+      }
     },
   );
   socket.on('result', (result: ResultData) => {
@@ -60,10 +71,12 @@ export function initSocket(): void {
   });
   socket.on('pairHit', ({ color }: { color: string }) => {
     flash(color);
+    playSfx('pair');
     if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
   });
   socket.on('reacted', () => {
     flash('#ffffff');
+    playSfx('seed', { rate: 1.2 });
     if (navigator.vibrate) navigator.vibrate(20);
   });
 

@@ -215,6 +215,18 @@ body {
   color: #7a2ea0;
 }
 
+.mutebtn {
+  position: absolute;
+  top: calc(66px + env(safe-area-inset-top));
+  right: 14px;
+  border: none;
+  font: inherit;
+  font-size: 15px;
+  padding: 7px 10px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
 .pairflash {
   position: absolute;
   inset: 0;

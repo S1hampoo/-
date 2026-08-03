@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useUiStore } from '../store';
 import { sendReact } from '../net/socket';
+import { playSfx } from '../audio/sound';
 
 const GLYPHS = ['🍩', '🔵', '🎲', '✚', '✦'];
 
@@ -15,6 +16,7 @@ export function Gallery() {
   function react(gen: number, card: number): void {
     sendReact(gen, card);
     setReacted(`${gen}-${card}`);
+    playSfx('seed');
     if (navigator.vibrate) navigator.vibrate(15);
   }
 

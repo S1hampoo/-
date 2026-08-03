@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import type { PointerEvent } from 'react';
 import { useUiStore } from '../store';
 import { burstBus, sendDrop } from '../net/socket';
+import { playSfx } from '../audio/sound';
 
 const SPAWN_X_RANGE = 10;
 const MAX_FLICK_V = 3.0; // px/ms considered "max force"
@@ -87,6 +88,7 @@ export function Pad() {
 
     sendDrop(x, force);
     burstBus.fire?.(t.last.x, t.last.y, force);
+    playSfx('tap', { rate: 0.85 + force * 0.6 });
     if (navigator.vibrate) navigator.vibrate(30);
   }
   function onCancel(): void {
