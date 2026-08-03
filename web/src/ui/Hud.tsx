@@ -91,6 +91,8 @@ export function Hud() {
       </div>
       <MuteButton />
 
+      {live && <div className="dropsub">터치해서 물방울을 떨어뜨려 보세요!</div>}
+      {live && <div className="droptitle">drop</div>}
       {live && seedsCount > 0 && <div className="sticker seeds">이월 씨앗 {seedsCount} ✦</div>}
       {live && <div className="sticker hint">터치한 위치 = 낙하 지점 · 아래로 튕기면 세게 ✦</div>}
 

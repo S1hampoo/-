@@ -94,6 +94,51 @@ body {
   transition: width 0.05s linear;
 }
 
+/* DROP title — Scatterplot webfont overlay (replaced the 3D chrome Text3D) */
+.droptitle {
+  position: absolute;
+  top: calc(128px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  font-family: "scatterplot-vf", sans-serif;
+  font-weight: 300;
+  font-style: italic;
+  font-variation-settings: "RAND" 180;
+  font-size: min(32vw, 190px);
+  line-height: 1;
+  color: #fff;
+  text-align: center;
+  text-shadow: 0 5px 0 var(--accent), 0 12px 22px rgba(0, 0, 0, 0.16);
+  animation: titlefloat 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.dropsub {
+  position: absolute;
+  top: calc(128px + env(safe-area-inset-top) + min(32vw, 190px) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 0;
+  white-space: nowrap;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+}
+
+@keyframes titlefloat {
+  0%,
+  100% {
+    transform: translateX(-50%) translateY(0);
+  }
+  50% {
+    transform: translateX(-50%) translateY(-9px);
+  }
+}
+
 /* HUD — white sticker tiles ("접근이 쉬운 색깔" guideline) */
 .hud {
   position: absolute;

@@ -1,6 +1,4 @@
-import { Suspense } from 'react';
 import { Environment, Lightformer } from '@react-three/drei';
-import { ChromeTitle } from './ChromeTitle';
 import { BeadFrame } from './BeadFrame';
 import { ToyField } from './ToyField';
 import { Burst } from './Burst';
@@ -29,9 +27,6 @@ export function Scene() {
       <BeadFrame />
       {sessionPhase === 'live' ? (
         <>
-          <Suspense fallback={null}>
-            <ChromeTitle />
-          </Suspense>
           <ToyField />
           <Burst />
           <EdgeRipples />
