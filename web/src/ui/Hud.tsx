@@ -1,5 +1,32 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useUiStore, type Phase } from '../store';
+
+// phase progress bar pinned to the very top — drains as the generation runs out
+function TimeBar({ endsAt, duration }: { endsAt: number; duration: number }) {
+  const fill = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (!fill.current) return;
+      const frac = Math.max(0, Math.min(1, (endsAt - Date.now()) / Math.max(1, duration)));
+      fill.current.style.width = `${(frac * 100).toFixed(1)}%`;
+    }, 100);
+    return () => clearInterval(id);
+  }, [endsAt, duration]);
+  return (
+    <div className="timebar">
+      <div ref={fill} className="timebarfill" />
+    </div>
+  );
+}
+
+function Countdown({ endsAt }: { endsAt: number }) {
+  const [left, setLeft] = useState(() => Math.max(0, endsAt - Date.now()));
+  useEffect(() => {
+    const id = setInterval(() => setLeft(Math.max(0, endsAt - Date.now())), 500);
+    return () => clearInterval(id);
+  }, [endsAt]);
+  return <>{Math.ceil(left / 1000)}s</>;
+}
 
 function statusText(phase: Phase, waitingCount: number): string {
   switch (phase) {
@@ -26,24 +53,45 @@ export function Hud() {
   const accent = useUiStore((s) => s.accent);
   const waitingCount = useUiStore((s) => s.waitingCount);
   const locked = useUiStore((s) => s.locked);
+  const sessionPhase = useUiStore((s) => s.sessionPhase);
+  const gen = useUiStore((s) => s.gen);
+  const endsAt = useUiStore((s) => s.endsAt);
+  const seedsCount = useUiStore((s) => s.seedsCount);
+  const flash = useUiStore((s) => s.flash);
+  const live = sessionPhase === 'live';
 
   useEffect(() => {
     document.documentElement.style.setProperty('--accent', accent);
   }, [accent]);
 
+  const duration = useUiStore((s) => s.duration);
+
   return (
     <div className="hud">
+      <TimeBar endsAt={endsAt} duration={duration} />
       <div className="topbar">
         <div className="sticker badge">
           <span className="dot" />
           {playerId}
         </div>
+        <div className="sticker status gen">
+          GEN {gen} · <Countdown endsAt={endsAt} />
+        </div>
         <div className={`sticker status ${phase}`}>{statusText(phase, waitingCount)}</div>
       </div>
 
-      <div className="sticker hint">터치한 위치 = 낙하 지점 · 아래로 튕기면 세게 ✦</div>
+      {live && seedsCount > 0 && <div className="sticker seeds">이월 씨앗 {seedsCount} ✦</div>}
+      {live && <div className="sticker hint">터치한 위치 = 낙하 지점 · 아래로 튕기면 세게 ✦</div>}
 
-      {locked && (
+      {flash && (
+        <div
+          className="pairflash"
+          key={flash.t}
+          style={{ background: `radial-gradient(circle at 50% 50%, ${flash.color}88, transparent 70%)` }}
+        />
+      )}
+
+      {live && locked && (
         <div className="cooldown">
           <div className="sticker big">RELOAD ✦</div>
         </div>

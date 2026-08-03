@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
 import type { Group } from 'three';
+import { useUiStore } from '../store';
 
 type ToyKind = 'donut' | 'ball' | 'dice' | 'cross';
 
@@ -25,23 +26,37 @@ const KINDS: readonly ToyKind[] = ['donut', 'ball', 'dice', 'cross'];
 export function ToyField() {
   const width = useThree((s) => s.viewport.width);
   const height = useThree((s) => s.viewport.height);
+  const seedsCount = useUiStore((s) => s.seedsCount);
   const group = useRef<Group>(null!);
 
-  const toys = useMemo<Toy[]>(
-    () =>
-      Array.from({ length: 11 }, (_, i) => ({
-        kind: KINDS[i % KINDS.length],
+  // carried-over gallery-reaction seeds show up as extra plush crosses this generation
+  const toys = useMemo<Toy[]>(() => {
+    const base: Toy[] = Array.from({ length: 11 }, (_, i) => ({
+      kind: KINDS[i % KINDS.length],
+      x: (Math.random() - 0.5) * (width - 1.2),
+      y: (Math.random() * 0.55 - 0.38) * height,
+      z: -0.6 - Math.random() * 1.2,
+      s: 0.55 + Math.random() * 0.7,
+      color: TOY_COLORS[i % TOY_COLORS.length],
+      speed: 0.5 + Math.random(),
+      phase: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 0.8,
+    }));
+    for (let i = 0; i < Math.min(seedsCount, 6); i++) {
+      base.push({
+        kind: 'cross',
         x: (Math.random() - 0.5) * (width - 1.2),
-        y: (Math.random() * 0.55 - 0.38) * height,
-        z: -0.6 - Math.random() * 1.2,
-        s: 0.55 + Math.random() * 0.7,
+        y: (Math.random() * 0.4 - 0.3) * height,
+        z: -0.4 - Math.random(),
+        s: 0.8 + Math.random() * 0.4,
         color: TOY_COLORS[i % TOY_COLORS.length],
-        speed: 0.5 + Math.random(),
+        speed: 0.6 + Math.random(),
         phase: Math.random() * Math.PI * 2,
-        spin: (Math.random() - 0.5) * 0.8,
-      })),
-    [width, height],
-  );
+        spin: (Math.random() - 0.5) * 1.1,
+      });
+    }
+    return base;
+  }, [width, height, seedsCount]);
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;

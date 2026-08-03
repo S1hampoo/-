@@ -1,8 +1,15 @@
 import { io, type Socket } from 'socket.io-client';
-import { useUiStore, type Rgb } from '../store';
+import { useUiStore, type Deco, type GalleryEntry, type ResultData, type Rgb, type SessionPhase } from '../store';
 
 let socket: Socket | null = null;
 let unlockTimer: ReturnType<typeof setTimeout> | undefined;
+let flashTimer: ReturnType<typeof setTimeout> | undefined;
+
+function flash(color: string): void {
+  useUiStore.getState().setFlash(color);
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => useUiStore.getState().clearFlash(), 900);
+}
 
 export function initSocket(): void {
   if (socket) return;
@@ -29,6 +36,37 @@ export function initSocket(): void {
   socket.on('cooldown', () => {
     /* server rejected: stay locked visual */
   });
+
+  // --- generation cycle ---
+  socket.on(
+    'phase',
+    ({ phase, gen, endsAt, duration, seeds }: { phase: SessionPhase; gen: number; endsAt: number; duration: number; seeds: number }) => {
+      useUiStore.getState().setSession(phase, gen, endsAt, duration || 60000, seeds);
+    },
+  );
+  socket.on('result', (result: ResultData) => {
+    useUiStore.getState().setResult(result);
+  });
+  socket.on('gallery', (gallery: GalleryEntry[]) => {
+    useUiStore.getState().setGallery(gallery);
+  });
+  socket.on('seeds', ({ count }: { count: number }) => {
+    useUiStore.getState().setSeedsCount(count);
+  });
+
+  // --- crowd feedback ---
+  socket.on('peerDrop', ({ x, color }: { x: number; color: string }) => {
+    rippleBus.fire?.(x, color);
+  });
+  socket.on('pairHit', ({ color }: { color: string }) => {
+    flash(color);
+    if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
+  });
+  socket.on('reacted', () => {
+    flash('#ffffff');
+    if (navigator.vibrate) navigator.vibrate(20);
+  });
+
   socket.on('disconnect', () => {
     useUiStore.getState().setPhase('disconnected');
   });
@@ -47,8 +85,21 @@ export function sendDrop(x: number, force: number): void {
   socket?.volatile.emit('drop', { x, force });
 }
 
+export function sendCard(deco: Deco[]): void {
+  socket?.emit('saveCard', { deco });
+}
+
+export function sendReact(gen: number, card: number): void {
+  socket?.emit('react', { gen, card });
+}
+
 // tap → scene channel: the Burst component registers a handler here so DOM input
 // can trigger particles without touching React state (no re-render per tap)
 export const burstBus: {
   fire: ((clientX: number, clientY: number, force: number) => void) | null;
+} = { fire: null };
+
+// peer drop → edge ripple channel (x is the server's -10..10 spawn coordinate)
+export const rippleBus: {
+  fire: ((x: number, color: string) => void) | null;
 } = { fire: null };

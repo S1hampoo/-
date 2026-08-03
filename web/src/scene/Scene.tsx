@@ -5,8 +5,12 @@ import { BeadFrame } from './BeadFrame';
 import { ToyField } from './ToyField';
 import { Burst } from './Burst';
 import { GradientBg } from './GradientBg';
+import { EdgeRipples } from './EdgeRipples';
+import { ResultScene } from './ResultScene';
+import { useUiStore } from '../store';
 
 export function Scene() {
+  const sessionPhase = useUiStore((s) => s.sessionPhase);
   return (
     <>
       <GradientBg />
@@ -22,12 +26,19 @@ export function Scene() {
         <Lightformer form="rect" intensity={1.6} color="#ff3fd8" position={[0, -5, 2]} rotation-x={Math.PI / 2} scale={[10, 10, 1]} />
       </Environment>
 
-      <Suspense fallback={null}>
-        <ChromeTitle />
-      </Suspense>
       <BeadFrame />
-      <ToyField />
-      <Burst />
+      {sessionPhase === 'live' ? (
+        <>
+          <Suspense fallback={null}>
+            <ChromeTitle />
+          </Suspense>
+          <ToyField />
+          <Burst />
+          <EdgeRipples />
+        </>
+      ) : (
+        <ResultScene />
+      )}
     </>
   );
 }

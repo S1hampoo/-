@@ -180,6 +180,196 @@ body {
   color: var(--pink);
 }
 
+/* generation cycle */
+.timebar {
+  position: absolute;
+  top: env(safe-area-inset-top, 0px);
+  left: 0;
+  right: 0;
+  height: 7px;
+  background: rgba(255, 255, 255, 0.4);
+  z-index: 4;
+}
+
+.timebarfill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, var(--pink), var(--yellow));
+  box-shadow: 0 0 10px var(--pink);
+  border-radius: 0 4px 4px 0;
+  transition: width 0.12s linear;
+}
+
+.status.gen {
+  color: #7a2ea0;
+  opacity: 1;
+  white-space: nowrap;
+}
+
+.seeds {
+  position: absolute;
+  top: calc(64px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  color: #7a2ea0;
+}
+
+.pairflash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: pairfade 0.9s ease-out forwards;
+}
+
+@keyframes pairfade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* result phase HUD */
+.resulthud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.resulthud .stats {
+  font-size: 12.5px;
+}
+
+.resulthud .row {
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.btn {
+  border: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+}
+
+.resulthud .next {
+  font-size: 12px;
+}
+
+/* gallery overlay */
+.gallery {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background: linear-gradient(180deg, #ff2fb3dd 0%, #ffffffee 45%, #2fd05edd 100%);
+  display: flex;
+  flex-direction: column;
+  padding: calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
+  gap: 12px;
+}
+
+.galleryhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.gtitle {
+  font-size: 18px;
+  letter-spacing: 0.06em;
+}
+
+.gallerybody {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.genblock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.genhead {
+  font-size: 13px;
+  align-self: flex-start;
+}
+
+.dotstrip {
+  position: relative;
+  height: 26px;
+  background: rgba(255, 255, 255, 0.55);
+  border-radius: 13px;
+}
+
+.dotstrip .dot {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  box-shadow: none;
+}
+
+.cardrow {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.cardtile {
+  border: none;
+  font: inherit;
+  cursor: pointer;
+  min-width: 108px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.cardpid {
+  font-size: 14px;
+  letter-spacing: 0.08em;
+}
+
+.cardglyphs {
+  font-size: 15px;
+  max-width: 130px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cardhint {
+  font-size: 10px;
+  opacity: 0.55;
+}
+
+.gempty {
+  align-self: center;
+  font-size: 13px;
+}
+
 /* full-screen states (full / disconnected) */
 .overlay {
   position: absolute;

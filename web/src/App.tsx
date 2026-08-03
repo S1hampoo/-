@@ -1,21 +1,28 @@
 import { Canvas } from '@react-three/fiber';
 import { Scene } from './scene/Scene';
 import { Pad } from './ui/Pad';
+import { DecoPad } from './ui/DecoPad';
 import { Hud } from './ui/Hud';
+import { ResultHud } from './ui/ResultHud';
+import { Gallery } from './ui/Gallery';
+import { useUiStore } from './store';
 
 export default function App() {
+  const sessionPhase = useUiStore((s) => s.sessionPhase);
   return (
     <div className="app">
       <Canvas
         dpr={[1, 2]}
         flat
         camera={{ position: [0, 0, 8], fov: 45 }}
-        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        gl={{ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true }}
       >
         <Scene />
       </Canvas>
-      <Pad />
+      {sessionPhase === 'live' ? <Pad /> : <DecoPad />}
       <Hud />
+      {sessionPhase === 'result' && <ResultHud />}
+      <Gallery />
     </div>
   );
 }

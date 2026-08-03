@@ -12,6 +12,13 @@ const PORT = process.env.PORT || 3000;
 const COOLDOWN_MS = Number(process.env.COOLDOWN_MS || 800); // per-player anti-spam
 const SPAWN_X_RANGE = 10; // x maps to [-SPAWN_X_RANGE, +SPAWN_X_RANGE] (matches BP Random Float)
 
+// Generation cycle: LIVE (crowd builds the creature) -> RESULT (cards + gallery) -> next gen.
+const GEN_LIVE_MS = Number(process.env.GEN_LIVE_MS || 60000);
+const GEN_RESULT_MS = Number(process.env.GEN_RESULT_MS || 25000);
+const PAIR_WINDOW_MS = 3000; // drops this close in time and x count as a "pair hit"
+const PAIR_DX = 2.0;
+const GALLERY_MAX = 12; // generations kept in the in-memory gallery
+
 // Up to 3 player slots, each bound to one Unreal event (Player{n}_BallDrop).
 // Color is baked per-event on the Unreal side; `color` here just themes the phone UI,
 // so it MUST match the ball color Unreal already assigns to that event.
@@ -78,6 +85,77 @@ const io = new Server(server, {
 // FIFO of socket.ids waiting for a slot while all 3 are taken.
 const waiting = [];
 
+// --- generation state ---
+let gen = 1;
+let phase = 'live'; // 'live' | 'result'
+let phaseEndsAt = 0;
+let genDrops = []; // {slotId, color, x, force, t} for the running generation
+let seeds = []; // [{color}] carried into the current LIVE from gallery reactions
+let nextSeeds = []; // reactions collected during RESULT, applied to the next LIVE
+const gallery = []; // archived generations, newest first
+
+function findSocketBySlot(slotId) {
+  for (const [, s] of io.sockets.sockets) {
+    if (s.data.slot && s.data.slot.id === slotId) return s;
+  }
+  return null;
+}
+
+function phasePayload() {
+  return {
+    phase,
+    gen,
+    endsAt: phaseEndsAt,
+    duration: phase === 'live' ? GEN_LIVE_MS : GEN_RESULT_MS,
+    seeds: seeds.length,
+  };
+}
+
+function publicGallery() {
+  return gallery.map((e) => ({
+    gen: e.gen,
+    total: e.total,
+    players: e.players.length,
+    dropsSample: e.drops.slice(0, 30).map((d) => ({ x: d.x, c: d.color })),
+    cards: e.cards.map((c) => ({ slotId: c.slotId, color: c.color, deco: c.deco })),
+  }));
+}
+
+function startLive() {
+  phase = 'live';
+  seeds = nextSeeds.splice(0);
+  genDrops = [];
+  phaseEndsAt = Date.now() + GEN_LIVE_MS;
+  io.emit('phase', phasePayload());
+  console.log(`GEN ${gen} live (seeds: ${seeds.length})`);
+  setTimeout(startResult, GEN_LIVE_MS);
+}
+
+function startResult() {
+  phase = 'result';
+  phaseEndsAt = Date.now() + GEN_RESULT_MS;
+  const entry = {
+    gen,
+    total: genDrops.length,
+    players: [...new Set(genDrops.map((d) => d.slotId))],
+    drops: genDrops.slice(0, 120),
+    cards: [],
+  };
+  gallery.unshift(entry);
+  if (gallery.length > GALLERY_MAX) gallery.length = GALLERY_MAX;
+
+  io.emit('phase', phasePayload());
+  for (const [, s] of io.sockets.sockets) {
+    if (!s.data.slot) continue;
+    const mine = genDrops.filter((d) => d.slotId === s.data.slot.id).slice(0, 60);
+    s.emit('result', { gen, total: entry.total, players: entry.players.length, mine });
+  }
+  io.emit('gallery', publicGallery());
+  console.log(`GEN ${gen} result: ${entry.total} drops by ${entry.players.length}`);
+  gen += 1;
+  setTimeout(startLive, GEN_RESULT_MS);
+}
+
 function assignSlot(socket) {
   const slot = takeSlot(socket.id);
   if (!slot) return false;
@@ -92,6 +170,8 @@ io.on('connection', (socket) => {
   // Unreal just listens for 'BallDrop' and never joins, so it holds no slot.
   socket.data.slot = null;
   console.log(`Connected '${socket.id}', sockets: ${io.engine.clientsCount}`);
+  socket.emit('phase', phasePayload());
+  socket.emit('gallery', publicGallery());
 
   socket.on('join', () => {
     if (socket.data.slot) return; // already assigned
@@ -109,6 +189,7 @@ io.on('connection', (socket) => {
     if (!payload || typeof payload !== 'object') payload = {};
     const slot = socket.data.slot;
     if (!slot) return; // spectator / not joined
+    if (phase !== 'live') return; // drops only land while the creature is alive
 
     const now = Date.now();
     const last = lastDrop.get(slot.id) || 0;
@@ -131,6 +212,58 @@ io.on('connection', (socket) => {
     io.emit(slot.event, out); // Unreal binds Player{n}_BallDrop; web clients ignore it
     socket.emit('dropped', { cooldown: COOLDOWN_MS });
     console.log(`${slot.event} x=${out.x} force=${out.force}`);
+
+    // crowd ripple on everyone else's phone (Unreal ignores unknown events)
+    socket.volatile.broadcast.emit('peerDrop', { x: out.x, color: slot.color });
+
+    // pair hit: someone else dropped nearby moments ago -> both phones feel it
+    const partner = [...genDrops]
+      .reverse()
+      .find((d) => d.slotId !== slot.id && now - d.t < PAIR_WINDOW_MS && Math.abs(d.x - out.x) <= PAIR_DX);
+    if (genDrops.length < 400) {
+      genDrops.push({ slotId: slot.id, color: slot.color, x: out.x, force: out.force, t: now });
+    }
+    if (partner) {
+      socket.emit('pairHit', { color: partner.color, playerId: partner.slotId });
+      const ps = findSocketBySlot(partner.slotId);
+      if (ps) ps.emit('pairHit', { color: slot.color, playerId: slot.id });
+    }
+  });
+
+  // decorated result card -> gallery (deco = sticker placements only, no free text)
+  socket.on('saveCard', (payload = {}) => {
+    if (!payload || typeof payload !== 'object') payload = {};
+    const slot = socket.data.slot;
+    if (!slot || phase !== 'result' || !gallery.length) return;
+    const deco = Array.isArray(payload.deco)
+      ? payload.deco.slice(0, 24).map((d) => ({
+          k: clamp(Math.round(Number(d && d.k) || 0), 0, 4),
+          x: clamp(Number(d && d.x) || 0, 0, 1),
+          y: clamp(Number(d && d.y) || 0, 0, 1),
+          s: clamp(Number(d && d.s) || 1, 0.4, 2.5),
+        }))
+      : [];
+    const entry = gallery[0];
+    const card = { slotId: slot.id, color: slot.color, deco };
+    const existing = entry.cards.findIndex((c) => c.slotId === slot.id);
+    if (existing !== -1) entry.cards[existing] = card;
+    else entry.cards.push(card);
+    io.emit('gallery', publicGallery());
+  });
+
+  // gallery reaction -> becomes a seed object in the next generation
+  socket.on('react', (payload = {}) => {
+    if (!payload || typeof payload !== 'object') payload = {};
+    if (phase !== 'result') return;
+    const entry = gallery.find((e) => e.gen === Number(payload.gen));
+    const card = entry && entry.cards[Math.round(Number(payload.card))];
+    if (!card) return;
+    if (nextSeeds.length < 12) nextSeeds.push({ color: card.color });
+    io.emit('seeds', { count: nextSeeds.length });
+    const owner = findSocketBySlot(card.slotId);
+    if (owner && owner !== socket) {
+      owner.emit('reacted', { by: socket.data.slot ? socket.data.slot.id : '?' });
+    }
   });
 
   socket.on('disconnect', () => {
@@ -157,6 +290,7 @@ io.on('connection', (socket) => {
 
 server.listen(PORT, () => {
   console.log(`listening on *:${PORT}`);
+  startLive();
   // Print LAN URLs so phones on the same Wi-Fi know where to connect.
   const nets = os.networkInterfaces();
   for (const name of Object.keys(nets)) {
