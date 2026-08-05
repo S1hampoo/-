@@ -1,6 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 import { useUiStore, type Deco, type GalleryEntry, type ResultData, type Rgb, type SessionPhase } from '../store';
-import { playSfx, setAmbient } from '../audio/sound';
+import { isCueName, playCue, playSfx, setAmbient } from '../audio/sound';
 
 let socket: Socket | null = null;
 let unlockTimer: ReturnType<typeof setTimeout> | undefined;
@@ -63,6 +63,11 @@ export function initSocket(): void {
   });
   socket.on('seeds', ({ count }: { count: number }) => {
     useUiStore.getState().setSeedsCount(count);
+  });
+
+  // --- sound cues relayed from Unreal (collision / season / background) ---
+  socket.on('cue', ({ name }: { name: string }) => {
+    if (isCueName(name)) playCue(name);
   });
 
   // --- crowd feedback ---

@@ -62,7 +62,6 @@ export function Hud() {
   const playerId = useUiStore((s) => s.playerId);
   const accent = useUiStore((s) => s.accent);
   const waitingCount = useUiStore((s) => s.waitingCount);
-  const locked = useUiStore((s) => s.locked);
   const sessionPhase = useUiStore((s) => s.sessionPhase);
   const gen = useUiStore((s) => s.gen);
   const endsAt = useUiStore((s) => s.endsAt);
@@ -92,7 +91,13 @@ export function Hud() {
       <MuteButton />
 
       {live && <div className="dropsub">터치해서 물방울을 떨어뜨려 보세요!</div>}
-      {live && <div className="droptitle">drop</div>}
+      {live && (
+        <div className="droptitle">
+          touch
+          <br />
+          everywhere!
+        </div>
+      )}
       {live && seedsCount > 0 && <div className="sticker seeds">이월 씨앗 {seedsCount} ✦</div>}
       {live && <div className="sticker hint">터치한 위치 = 낙하 지점 · 아래로 튕기면 세게 ✦</div>}
 
@@ -102,12 +107,6 @@ export function Hud() {
           key={flash.t}
           style={{ background: `radial-gradient(circle at 50% 50%, ${flash.color}88, transparent 70%)` }}
         />
-      )}
-
-      {live && locked && (
-        <div className="cooldown">
-          <div className="sticker big">RELOAD ✦</div>
-        </div>
       )}
 
       {phase === 'full' && (

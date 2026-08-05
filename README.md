@@ -8,6 +8,9 @@
 [모바일 웹]  --drop(x,force)-->  [Node/Socket.IO 서버]  --Player1_BallDrop-->  [Unreal / SocketIOClient-Unreal]
   P1/P2/P3                        슬롯배정·쿨다운·대기큐     Player2_BallDrop        공 스폰 (색은 이벤트별로 이미 바인딩)
                                                           Player3_BallDrop
+
+[모바일 웹]  <--cue(name)--   [Node/Socket.IO 서버]  <--Sound / Effect_3--  [Unreal]
+  사운드 재생                     이름 검증·브로드캐스트                        충돌·계절 전환
 ```
 
 - **웹 레이어 (해민)**: 이 저장소의 서버·모바일 웹·배포 설정
@@ -97,6 +100,47 @@ repo에 `render.yaml`이 들어있어서 Blueprint로 붙이면 설정 없이 �
 
 준혁님의 Player1/2/3 ↔ 색 실제 순서를 알려주면 `SLOTS`의 `color` 한 줄만 바꾸면 됨.
 
+## 사운드 — Unreal → 폰 (준혁님 작업 1건)
+
+준혁님 사운드 블루프린트의 12개 파일은 **관객 폰에서** 재생된다. 충돌·계절은 UE 안에서 일어나므로,
+**UE가 서버로 큐를 쏴줘야** 폰이 그 타이밍을 안다. 지금까지의 폰→UE 단방향에 이 역방향 하나가 추가된다.
+
+| 호출 변수 | 폰에서 | 파일 (`public/sfx/`) |
+|---|---|---|
+| `Background` | 루프 재생 (배경음악) | `background.mp3` — 모노 128k, 82.6초 |
+| **`Collision`** | **원샷 — `Effect_1~7` 중 서버가 랜덤 선택** | (아래 7개 중 하나) |
+| `Effect_1` ~ `Effect_7` | 원샷 (특정 효과음 지정) | `effect_1.wav` ~ `effect_7.wav` |
+| `Spring` `Summer` `Fall` `Winter` | 원샷 (계절 전환) | `spring.wav` … `winter.wav` |
+
+**충돌은 `Collision` 하나만 쏘면 됩니다** — BP에 Random Int 노드가 필요 없고, 서버가 7개 중 하나를 골라
+직전과 다른 것으로 보장합니다. 선택을 서버가 하므로 모든 폰이 같은 소리를 냅니다 (폰마다 뽑으면 충돌 한 번에 7종이 겹침).
+
+원본 48kHz 스테레오 WAV(합계 21.2MB)를 웹용으로 변환한 것 — 합계 3.6MB.
+BGM만 mp3(용량), 짧은 큐는 WAV 유지(**mp3는 헤드에 인코더 패딩 무음이 붙어 충돌음 어택이 밀린다**).
+**소리를 바꿀 땐 같은 이름으로 `web/public/sfx/`에 덮고 `npm run build`** — 루트 `public/`은 빌드 산출물이다.
+
+### BP에서 부르는 법 — 둘 중 편한 쪽
+
+```
+Emit  'Collision'  (payload 없음)                      // 충돌 — 이것만으로 충분
+Emit  'Sound'      payload { "name": "Effect_3" }     // 변수 하나를 그대로 실어 보내기
+Emit  'Effect_3'   (payload 없음)                      // 이벤트 이름 자체가 큐
+```
+
+- 대소문자 무관. `{ "value": "Effect_3" }` · 문자열 `"Effect_3"` 형태도 받는다.
+- 목록에 없는 이름은 무시된다 (오타가 조용히 통과하지 않게).
+- **`join`을 보내는 소켓(=폰)은 큐를 못 쏜다.** UE는 원래 `join`을 안 하므로 그대로 두면 된다.
+- 같은 소켓의 연속 큐는 60ms 이내면 버린다 — OnHit가 한 프레임에 여러 번 터져도 폰이 기관총이 되지 않게.
+- 서버는 받은 큐를 `cue { name }` 으로 **접속한 모든 폰에 브로드캐스트**한다.
+
+검증은 UE 없이도 됨 — `node test-client.js` 가 두 호출 형태·오타 거부·폰 차단을 함께 확인한다.
+
+> 폰 오디오는 iOS 정책상 **첫 터치 이후에** 열린다. 접속 첫 화면의 튜토리얼 오버레이(`ui/Tutorial.tsx`)
+> "시작하기" 탭이 그 관문 역할을 겸한다 — 조작법 안내와 **무음 모드 해제·볼륨 안내**가 같이 붙어 있다.
+> (아이폰 측면 무음 스위치가 켜져 있으면 웹 오디오는 그냥 안 들린다. 폰이 스피커인 이 작업에선 치명적.)
+
+**준혁님 전달용 문서**: [`docs/UNREAL-GUIDE.md`](docs/UNREAL-GUIDE.md) — GitHub Desktop pull 절차 + UE 작업 목록.
+
 ## 웹 → 서버 이벤트 (참고)
 
 | 방향 | 이벤트 | payload |
@@ -106,6 +150,8 @@ repo에 `render.yaml`이 들어있어서 Blueprint로 붙이면 설정 없이 �
 | 서버 → 웹 | `full` | 자리 없음 → 대기 큐 등록 (자리 나면 자동 배정) |
 | 웹 → 서버 | `drop` | `{ x, force }` |
 | 서버 → **Unreal** | `Player{n}_BallDrop` | 위 payload |
+| **Unreal** → 서버 | `Sound` (또는 큐 이름 자체) | `{ name }` — 위 사운드 절 |
+| 서버 → 웹 | `cue` | `{ name }` — 폰이 해당 사운드 재생 |
 
 ## 설계 메모
 

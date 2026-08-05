@@ -5,6 +5,8 @@ import { DecoPad } from './ui/DecoPad';
 import { Hud } from './ui/Hud';
 import { ResultHud } from './ui/ResultHud';
 import { Gallery } from './ui/Gallery';
+import { Tutorial } from './ui/Tutorial';
+import { Launch } from './ui/Launch';
 import { useUiStore } from './store';
 
 export default function App() {
@@ -21,8 +23,10 @@ export default function App() {
       </Canvas>
       {sessionPhase === 'live' ? <Pad /> : <DecoPad />}
       <Hud />
+      <Launch />
       {sessionPhase === 'result' && <ResultHud />}
       <Gallery />
+      <Tutorial />
     </div>
   );
 }

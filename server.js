@@ -1,6 +1,7 @@
 // Ball-drop signage server
 // Web players (mobile) -> emit 'drop' -> server assigns slot/color, enforces cooldown
 // -> emit 'BallDrop' -> Unreal (SocketIOClient-Unreal) spawns the ball.
+// Back the other way: Unreal -> emit a sound cue -> server -> 'cue' -> every phone plays it.
 
 const path = require('path');
 const os = require('os');
@@ -28,6 +29,25 @@ const SLOTS = [
   { id: 'P2', color: '#4BE87F', event: 'Player2_BallDrop' }, // green
   { id: 'P3', color: '#FFDE3D', event: 'Player3_BallDrop' }, // yellow
 ];
+
+// Sound cues Unreal fires at the phones — the names are 준혁's blueprint variables verbatim.
+// Effect_n on collision, the four seasons on a season change, Background to (re)start the loop.
+const EFFECT_CUES = ['Effect_1', 'Effect_2', 'Effect_3', 'Effect_4', 'Effect_5', 'Effect_6', 'Effect_7'];
+const CUE_NAMES = ['Background', ...EFFECT_CUES, 'Spring', 'Summer', 'Fall', 'Winter'];
+// 'Collision' isn't a file — it's the shorthand Unreal sends to get one of the seven at random,
+// picked here so every phone plays the *same* one (picking per-phone would stack 7 sounds on one hit).
+const CUE_BY_LOWER = new Map([...CUE_NAMES, 'Collision'].map((n) => [n.toLowerCase(), n]));
+const CUE_MIN_GAP_MS = 60; // a stuck OnHit must not machine-gun every phone
+
+let lastEffect = '';
+
+function pickEffect() {
+  // never the same one twice in a row — a repeat reads as a stuck sound, not as randomness
+  let pick = lastEffect;
+  while (pick === lastEffect) pick = EFFECT_CUES[Math.floor(Math.random() * EFFECT_CUES.length)];
+  lastEffect = pick;
+  return pick;
+}
 
 function hexToRgb(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -169,11 +189,14 @@ io.on('connection', (socket) => {
   // A connection becomes a "player" only after it sends 'join'.
   // Unreal just listens for 'BallDrop' and never joins, so it holds no slot.
   socket.data.slot = null;
+  socket.data.joined = false; // stays false for Unreal — that's what lets it fire sound cues
+  socket.data.lastCue = 0;
   console.log(`Connected '${socket.id}', sockets: ${io.engine.clientsCount}`);
   socket.emit('phase', phasePayload());
   socket.emit('gallery', publicGallery());
 
   socket.on('join', () => {
+    socket.data.joined = true;
     if (socket.data.slot) return; // already assigned
     if (assignSlot(socket)) {
       console.log(`Joined ${socket.data.slot.id} '${socket.id}', players: ${playerCount()}`);
@@ -229,6 +252,27 @@ io.on('connection', (socket) => {
       if (ps) ps.emit('pairHit', { color: slot.color, playerId: slot.id });
     }
   });
+
+  // Unreal -> phones: sound cue. Two ways in, so the BP side can use whichever is fewer nodes:
+  //   emit 'Sound' with the variable as payload, or emit an event named after the cue itself.
+  function cue(raw) {
+    // only a non-player socket may drive the audience's speakers; a phone must not
+    if (socket.data.joined) return;
+    const key = typeof raw === 'string' ? raw : raw && (raw.name || raw.cue || raw.value);
+    const matched = CUE_BY_LOWER.get(String(key || '').trim().toLowerCase());
+    if (!matched) return;
+
+    const now = Date.now();
+    if (now - socket.data.lastCue < CUE_MIN_GAP_MS) return;
+    socket.data.lastCue = now;
+
+    const name = matched === 'Collision' ? pickEffect() : matched;
+    io.emit('cue', { name });
+    console.log(`cue ${name}${matched === 'Collision' ? ' (random)' : ''}`);
+  }
+  socket.on('Sound', (payload) => cue(payload));
+  socket.on('Collision', () => cue('Collision'));
+  for (const name of CUE_NAMES) socket.on(name, () => cue(name));
 
   // decorated result card -> gallery (deco = sticker placements only, no free text)
   socket.on('saveCard', (payload = {}) => {
