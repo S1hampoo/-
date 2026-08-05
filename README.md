@@ -53,14 +53,14 @@ npm start
 repo에 `render.yaml`이 들어있어서 Blueprint로 붙이면 설정 없이 배포된다.
 
 1. [render.com](https://render.com) → **New → Blueprint** → 이 repo 선택 → Apply. (또는 New → Web Service, Build `npm install` / Start `npm start`)
-2. 배포되면 `https://<서비스명>.onrender.com` URL이 생김. 이게 폰·Unreal 공용 접속 주소.
+2. 배포되면 `https://balldrop-web.onrender.com` URL이 생김. 이게 폰·Unreal 공용 접속 주소.
 
 배포 후 접속 주소:
 
-- **관객 폰**: `https://<서비스명>.onrender.com` — Wi-Fi/셀룰러 무관, QR로 배포하면 됨.
-- **Unreal (SocketIOClient)**: Connection의 Address & Port를 `http://localhost:3000` 대신 `https://<서비스명>.onrender.com` 으로 변경 (포트 붙이지 않음, 443 자동). 나머지 이벤트 바인딩은 그대로.
+- **관객 폰**: `https://balldrop-web.onrender.com` — Wi-Fi/셀룰러 무관, QR로 배포하면 됨.
+- **Unreal (SocketIOClient)**: Connection의 Address & Port를 `http://localhost:3000` 대신 `https://balldrop-web.onrender.com` 으로 변경 (포트 붙이지 않음, 443 자동). 나머지 이벤트 바인딩은 그대로.
 
-⚠️ 무료 티어는 **15분 유휴 시 슬립** → 첫 접속이 30~60초 걸림. 시연 직전에 `https://<서비스명>.onrender.com/health` 를 한 번 열어 깨워둘 것.
+⚠️ 무료 티어는 **15분 유휴 시 슬립** → 첫 접속이 30~60초 걸림. 시연 직전에 `https://balldrop-web.onrender.com/health` 를 한 번 열어 깨워둘 것.
 로컬 개발·같은 Wi-Fi 테스트는 기존 `npm start` 방식 그대로 병행 가능 (Unreal Address만 로컬/Render 중 골라 지정).
 
 ## Unreal 연동 (준혁님)
@@ -139,7 +139,8 @@ Emit  'Effect_3'   (payload 없음)                      // 이벤트 이름 자
 > "시작하기" 탭이 그 관문 역할을 겸한다 — 조작법 안내와 **무음 모드 해제·볼륨 안내**가 같이 붙어 있다.
 > (아이폰 측면 무음 스위치가 켜져 있으면 웹 오디오는 그냥 안 들린다. 폰이 스피커인 이 작업에선 치명적.)
 
-**준혁님 전달용 문서**: [`docs/UNREAL-GUIDE.md`](docs/UNREAL-GUIDE.md) — GitHub Desktop pull 절차 + UE 작업 목록.
+**준혁님 전달용 안내**(GitHub Desktop pull 절차 + UE 작업 목록)는 저장소에 두지 않는다 —
+repo 사본이 낡으면 준혁님이 옛 판을 보게 되므로, PDF를 직접 전달하는 쪽으로 일원화했다.
 
 ## 웹 → 서버 이벤트 (참고)
 
@@ -166,5 +167,5 @@ Emit  'Effect_3'   (payload 없음)                      // 이벤트 이름 자
 ```bash
 npm start                     # 다른 터미널에서
 node test-client.js           # 4명 접속 + 대기 승격 + null 내성 + Unreal 리스너 시뮬 -> PASS
-URL=https://<서비스명>.onrender.com node test-client.js   # 배포된 서버 검증
+URL=https://balldrop-web.onrender.com node test-client.js   # 배포된 서버 검증
 ```
