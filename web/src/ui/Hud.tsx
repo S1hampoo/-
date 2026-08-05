@@ -38,12 +38,12 @@ function Countdown({ endsAt }: { endsAt: number }) {
   return <>{Math.ceil(left / 1000)}s</>;
 }
 
-function statusText(phase: Phase, waitingCount: number): string {
+function statusText(phase: Phase, waitingCount: number, capacity: number): string {
   switch (phase) {
     case 'connecting':
       return '연결 중…';
     case 'waiting':
-      return waitingCount > 0 ? `대기 (${waitingCount}/3)` : '대기 중…';
+      return waitingCount > 0 ? `대기 (${waitingCount}/${capacity})` : '대기 중…';
     case 'playing':
       return '접속됨';
     case 'full':
@@ -62,6 +62,7 @@ export function Hud() {
   const playerId = useUiStore((s) => s.playerId);
   const accent = useUiStore((s) => s.accent);
   const waitingCount = useUiStore((s) => s.waitingCount);
+  const capacity = useUiStore((s) => s.capacity);
   const sessionPhase = useUiStore((s) => s.sessionPhase);
   const gen = useUiStore((s) => s.gen);
   const endsAt = useUiStore((s) => s.endsAt);
@@ -86,7 +87,7 @@ export function Hud() {
         <div className="sticker status gen">
           GEN {gen} · <Countdown endsAt={endsAt} />
         </div>
-        <div className={`sticker status ${phase}`}>{statusText(phase, waitingCount)}</div>
+        <div className={`sticker status ${phase}`}>{statusText(phase, waitingCount, capacity)}</div>
       </div>
       <MuteButton />
 
@@ -113,7 +114,7 @@ export function Hud() {
         <div className="overlay">
           <div className="sticker title">자리 없음</div>
           <div className="sticker desc">
-            지금은 3명이 플레이 중입니다.
+            지금은 {capacity}명이 플레이 중입니다.
             <br />한 명이 나가면 자동으로 참여됩니다.
           </div>
         </div>

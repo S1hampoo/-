@@ -51,6 +51,7 @@ interface UiState {
   accent: string;
   accentRgb: Rgb;
   waitingCount: number;
+  capacity: number;
   locked: boolean;
   sessionPhase: SessionPhase;
   gen: number;
@@ -65,6 +66,7 @@ interface UiState {
   setPhase: (phase: Phase) => void;
   assigned: (playerId: string, accent: string, accentRgb: Rgb) => void;
   setWaitingCount: (waitingCount: number) => void;
+  setCapacity: (capacity: number) => void;
   setLocked: (locked: boolean) => void;
   setSession: (sessionPhase: SessionPhase, gen: number, endsAt: number, duration: number, seedsCount: number) => void;
   setResult: (result: ResultData | null) => void;
@@ -83,6 +85,7 @@ export const useUiStore = create<UiState>((set) => ({
   accent: '#ff3fd8',
   accentRgb: { r: 1, g: 0.25, b: 0.85 },
   waitingCount: 0,
+  capacity: 10, // overwritten by the server's first 'players' — mirrors SLOTS.length
   locked: false,
   sessionPhase: 'live',
   gen: 1,
@@ -97,6 +100,7 @@ export const useUiStore = create<UiState>((set) => ({
   setPhase: (phase) => set({ phase }),
   assigned: (playerId, accent, accentRgb) => set({ phase: 'playing', playerId, accent, accentRgb }),
   setWaitingCount: (waitingCount) => set({ waitingCount }),
+  setCapacity: (capacity) => set({ capacity }),
   setLocked: (locked) => set({ locked }),
   setSession: (sessionPhase, gen, endsAt, duration, seedsCount) =>
     sessionPhase === 'live'

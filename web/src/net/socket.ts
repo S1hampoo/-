@@ -23,11 +23,13 @@ export function initSocket(): void {
   socket.on('assigned', ({ id, color, rgb }: { id: string; color: string; rgb: Rgb }) => {
     useUiStore.getState().assigned(id, color, rgb);
   });
-  socket.on('full', () => {
+  socket.on('full', ({ capacity }: { count: number; capacity: number }) => {
+    useUiStore.getState().setCapacity(capacity);
     useUiStore.getState().setPhase('full');
   });
-  socket.on('players', ({ count }: { count: number }) => {
+  socket.on('players', ({ count, capacity }: { count: number; capacity: number }) => {
     useUiStore.getState().setWaitingCount(count);
+    useUiStore.getState().setCapacity(capacity);
   });
   socket.on('dropped', ({ cooldown }: { cooldown: number }) => {
     useUiStore.getState().setLocked(true);
@@ -89,7 +91,7 @@ export function initSocket(): void {
     useUiStore.getState().setPhase('disconnected');
   });
 
-  // free the slot immediately when the tab is closed/left (3 slots — don't hold one hostage),
+  // free the slot immediately when the tab is closed/left (slots are finite — don't hold one hostage),
   // and reconnect when the page is restored from bfcache
   window.addEventListener('pagehide', () => socket?.disconnect());
   window.addEventListener('pageshow', () => {

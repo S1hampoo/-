@@ -20,14 +20,22 @@ const PAIR_WINDOW_MS = 3000; // drops this close in time and x count as a "pair 
 const PAIR_DX = 2.0;
 const GALLERY_MAX = 12; // generations kept in the in-memory gallery
 
-// Up to 3 player slots, each bound to one Unreal event (Player{n}_BallDrop).
+// Up to 10 player slots, each bound to one Unreal event (Player{n}_BallDrop).
 // Color is baked per-event on the Unreal side; `color` here just themes the phone UI,
 // so it MUST match the ball color Unreal already assigns to that event.
-// ⚠️ Confirm 준혁's Player1/2/3 -> color binding and edit `color` to match.
+// Palette read off 준혁's Player0..Player9 swatch sheet — the ball and its reaction
+// background carry the same color, so the phone can wear it as its accent.
 const SLOTS = [
-  { id: 'P1', color: '#E71CA7', event: 'Player1_BallDrop' }, // magenta
-  { id: 'P2', color: '#4BE87F', event: 'Player2_BallDrop' }, // green
-  { id: 'P3', color: '#FFDE3D', event: 'Player3_BallDrop' }, // yellow
+  { id: 'P0', color: '#7EDD00', event: 'Player0_BallDrop' }, // lime
+  { id: 'P1', color: '#FEE002', event: 'Player1_BallDrop' }, // yellow
+  { id: 'P2', color: '#FC016E', event: 'Player2_BallDrop' }, // pink
+  { id: 'P3', color: '#1BB5FE', event: 'Player3_BallDrop' }, // sky
+  { id: 'P4', color: '#FF8500', event: 'Player4_BallDrop' }, // orange
+  { id: 'P5', color: '#00BEAD', event: 'Player5_BallDrop' }, // teal
+  { id: 'P6', color: '#8421DF', event: 'Player6_BallDrop' }, // purple
+  { id: 'P7', color: '#315F97', event: 'Player7_BallDrop' }, // slate
+  { id: 'P8', color: '#FC0110', event: 'Player8_BallDrop' }, // red
+  { id: 'P9', color: '#01B138', event: 'Player9_BallDrop' }, // green
 ];
 
 // Sound cues Unreal fires at the phones — the names are 준혁's blueprint variables verbatim.
@@ -84,6 +92,11 @@ function playerCount() {
   return [...occupancy.values()].filter(Boolean).length;
 }
 
+// capacity travels with every count so the phone never hardcodes the slot total
+function playersPayload() {
+  return { count: playerCount(), capacity: SLOTS.length };
+}
+
 const app = express();
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -97,12 +110,12 @@ const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: '*' },
   // Tight heartbeat: locked/backgrounded phones must free their slot fast
-  // (only 3 slots; socket.io defaults would keep a dead connection ~45s).
+  // (slots are finite; socket.io defaults would keep a dead connection ~45s).
   pingInterval: 10000,
   pingTimeout: 8000,
 });
 
-// FIFO of socket.ids waiting for a slot while all 3 are taken.
+// FIFO of socket.ids waiting for a slot while all of them are taken.
 const waiting = [];
 
 // --- generation state ---
@@ -181,7 +194,7 @@ function assignSlot(socket) {
   if (!slot) return false;
   socket.data.slot = slot;
   socket.emit('assigned', { ...slot, rgb: hexToRgb(slot.color) });
-  io.emit('players', { count: playerCount() });
+  io.emit('players', playersPayload());
   return true;
 }
 
@@ -193,6 +206,7 @@ io.on('connection', (socket) => {
   socket.data.lastCue = 0;
   console.log(`Connected '${socket.id}', sockets: ${io.engine.clientsCount}`);
   socket.emit('phase', phasePayload());
+  socket.emit('players', playersPayload());
   socket.emit('gallery', publicGallery());
 
   socket.on('join', () => {
@@ -203,7 +217,7 @@ io.on('connection', (socket) => {
       return;
     }
     if (!waiting.includes(socket.id)) waiting.push(socket.id);
-    socket.emit('full', { count: playerCount() });
+    socket.emit('full', playersPayload());
     console.log(`Join queued (full) '${socket.id}', waiting: ${waiting.length}`);
   });
 
@@ -328,7 +342,7 @@ io.on('connection', (socket) => {
         break;
       }
     }
-    io.emit('players', { count: playerCount() });
+    io.emit('players', playersPayload());
   });
 });
 

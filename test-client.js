@@ -1,12 +1,14 @@
-// Smoke test: simulates 4 players + 1 Unreal listener against the running server.
+// Smoke test: simulates one more player than there are slots + 1 Unreal listener
+// against the running server.
 // URL=https://<host> node test-client.js  to run against a deployed instance.
 const { io } = require('socket.io-client');
 const URL = process.env.URL || 'http://localhost:3000';
 const results = { balldrops: [], assigned: [], full: 0, cues: [], phoneCues: [] };
 
-const EVENTS = ['Player1_BallDrop', 'Player2_BallDrop', 'Player3_BallDrop'];
+const SLOTS = 10; // must match server.js SLOTS.length
+const EVENTS = Array.from({ length: SLOTS }, (_, i) => `Player${i}_BallDrop`);
 
-// Unreal-style listener: never joins, just binds the three per-player events.
+// Unreal-style listener: never joins, just binds the per-player events.
 const unreal = io(URL);
 EVENTS.forEach((ev) => unreal.on(ev, (p) => results.balldrops.push({ ev, ...p })));
 
@@ -15,15 +17,15 @@ unreal.on('cue', (c) => results.cues.push(c.name));
 function player(n) {
   const s = io(URL);
   s.on('connect', () => s.emit('join'));
-  s.on('assigned', (a) => { s.slotId = a.id; results.assigned.push(a.id); s.emit('drop', { x: n * 3 - 6, force: 0.5 }); });
+  s.on('assigned', (a) => { s.slotId = a.id; results.assigned.push(a.id); s.emit('drop', { x: n * 2 - SLOTS, force: 0.5 }); });
   s.on('full', () => { s.wasFull = true; results.full++; });
   s.on('cue', (c) => results.phoneCues.push(c.name));
   return s;
 }
 
 setTimeout(() => {
-  // 4 players join near-simultaneously -> 3 assigned, 1 queued (full)
-  const players = [player(0), player(1), player(2), player(3)];
+  // one more phone than there are slots joins near-simultaneously -> all slots taken, 1 queued (full)
+  const players = Array.from({ length: SLOTS + 1 }, (_, i) => player(i));
 
   // one player double-fires quickly to test cooldown (2nd should be dropped)
   setTimeout(() => players[0].emit('drop', { x: 9, force: 1 }), 100);
@@ -68,7 +70,13 @@ setTimeout(() => {
       rolled.length === 5 &&
       rolled.every((n) => /^Effect_[1-7]$/.test(n)) &&
       rolled.every((n, i) => i === 0 || n !== rolled[i - 1]);
-    const ok = results.assigned.length === 4 && results.full === 1 && results.balldrops.length === 5 && cuesOk;
+    // SLOTS initial + 1 promoted (a leaver frees a slot) assignments;
+    // drops: one per assignment, plus the null-payload one, minus none (the double-fire is on cooldown)
+    const ok =
+      results.assigned.length === SLOTS + 1 &&
+      results.full === 1 &&
+      results.balldrops.length === SLOTS + 2 &&
+      cuesOk;
     console.log(ok ? '\nPASS' : '\nFAIL');
     process.exit(ok ? 0 : 1);
   }, 4200);
