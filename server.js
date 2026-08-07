@@ -1,7 +1,10 @@
-// Ball-drop signage server
-// Web players (mobile) -> emit 'drop' -> server assigns slot/color, enforces cooldown
-// -> emit 'BallDrop' -> Unreal (SocketIOClient-Unreal) spawns the ball.
-// Back the other way: Unreal -> emit a sound cue -> server -> 'cue' -> every phone plays it.
+// Ball-drop signage server — 0807 블루프린트 (계절을 요리하다)
+// Web players (mobile) pick a season TEAM -> emit 'drop' -> server enforces a per-phone
+// cooldown -> emit '{Season}_BallDrop' -> Unreal (SocketIOClient-Unreal) spawns the ball.
+// Back the other way: Unreal -> sound cues + the round's ranking (rank1..rank4) -> every phone.
+//
+// This replaced the Player0..Player9 fixed-slot model: a slot was 1:1 with a UE event, so the
+// slot count was the player cap. Teams are 4 events for any number of phones — the cap is gone.
 
 const path = require('path');
 const os = require('os');
@@ -10,33 +13,29 @@ const http = require('http');
 const { Server } = require('socket.io');
 
 const PORT = process.env.PORT || 3000;
-const COOLDOWN_MS = Number(process.env.COOLDOWN_MS || 800); // per-player anti-spam
+const COOLDOWN_MS = Number(process.env.COOLDOWN_MS || 800); // per-phone anti-spam
 const SPAWN_X_RANGE = 10; // x maps to [-SPAWN_X_RANGE, +SPAWN_X_RANGE] (matches BP Random Float)
 
-// Generation cycle: LIVE (crowd builds the creature) -> RESULT (cards + gallery) -> next gen.
-const GEN_LIVE_MS = Number(process.env.GEN_LIVE_MS || 60000);
-const GEN_RESULT_MS = Number(process.env.GEN_RESULT_MS || 25000);
-const PAIR_WINDOW_MS = 3000; // drops this close in time and x count as a "pair hit"
-const PAIR_DX = 2.0;
-const GALLERY_MAX = 12; // generations kept in the in-memory gallery
+// Round cycle: PLAY (four teams cook) -> RESULT (dish + ranking) -> next round.
+const PLAY_MS = Number(process.env.PLAY_MS || 60000);
+const RESULT_MS = Number(process.env.RESULT_MS || 20000);
+const TEAMS_BROADCAST_MS = 250; // scoreboard tick — don't emit once per drop at crowd scale
 
-// Up to 10 player slots, each bound to one Unreal event (Player{n}_BallDrop).
-// Color is baked per-event on the Unreal side; `color` here just themes the phone UI,
-// so it MUST match the ball color Unreal already assigns to that event.
-// Palette read off 준혁's Player0..Player9 swatch sheet — the ball and its reaction
-// background carry the same color, so the phone can wear it as its accent.
-const SLOTS = [
-  { id: 'P0', color: '#7EDD00', event: 'Player0_BallDrop' }, // lime
-  { id: 'P1', color: '#FEE002', event: 'Player1_BallDrop' }, // yellow
-  { id: 'P2', color: '#FC016E', event: 'Player2_BallDrop' }, // pink
-  { id: 'P3', color: '#1BB5FE', event: 'Player3_BallDrop' }, // sky
-  { id: 'P4', color: '#FF8500', event: 'Player4_BallDrop' }, // orange
-  { id: 'P5', color: '#00BEAD', event: 'Player5_BallDrop' }, // teal
-  { id: 'P6', color: '#8421DF', event: 'Player6_BallDrop' }, // purple
-  { id: 'P7', color: '#315F97', event: 'Player7_BallDrop' }, // slate
-  { id: 'P8', color: '#FC0110', event: 'Player8_BallDrop' }, // red
-  { id: 'P9', color: '#01B138', event: 'Player9_BallDrop' }, // green
+// 조리의 단계 (준혁 0807 §디벨롭): 밥 -> 고기 -> 야채 -> 소스, 물리적으로 쌓이기 좋게.
+// UE가 단계를 진행시키므로 서버는 라운드 경과로 같은 4등분을 계산해 폰에 표시만 한다.
+// UE가 실제 단계를 알려주기 시작하면 'Stage' 이벤트가 이 계산을 덮어쓴다.
+const STAGES = ['밥', '고기', '야채', '소스'];
+
+// The four season teams. `event` is 준혁's UE binding name; `color` themes the phone UI and
+// must match the ball color UE assigns to that event. Swatches are from 준혁's Player0~9 sheet
+// (2026-08-05) remapped by season: 벚꽃 핑크 · 청록 발광 · 금빛 단풍 · 백청 성에 (기획서 §2).
+const TEAMS = [
+  { id: 'spring', ko: '봄', color: '#FC016E', event: 'Spring_BallDrop', cue: 'Spring' },
+  { id: 'summer', ko: '여름', color: '#00BEAD', event: 'Summer_BallDrop', cue: 'Summer' },
+  { id: 'fall', ko: '가을', color: '#FF8500', event: 'Fall_BallDrop', cue: 'Fall' },
+  { id: 'winter', ko: '겨울', color: '#1BB5FE', event: 'Winter_BallDrop', cue: 'Winter' },
 ];
+const TEAM_BY_ID = new Map(TEAMS.map((t) => [t.id, t]));
 
 // Sound cues Unreal fires at the phones — the names are 준혁's blueprint variables verbatim.
 // Effect_n on collision, the four seasons on a season change, Background to (re)start the loop.
@@ -68,33 +67,81 @@ function hexToRgb(hex) {
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-// Slot occupancy: slotId -> socket.id (or null). Unreal never takes a slot.
-const occupancy = new Map(SLOTS.map((s) => [s.id, null]));
-const lastDrop = new Map(); // slotId -> timestamp
+// --- round state ---
+let round = 1;
+let phase = 'play'; // 'play' | 'result'
+let phaseEndsAt = 0;
+let scores = Object.fromEntries(TEAMS.map((t) => [t.id, 0])); // drops per team, this round
+let engineRank = null; // ['summer','spring',...] as sent by UE during the running round
+let lastRank = null; // { order, source, scores, round } — what the RESULT screen shows
+let stageOverride = null; // set by UE's 'Stage' event; null => derive from elapsed time
+let teamsDirty = false;
 
-function takeSlot(socketId) {
-  for (const slot of SLOTS) {
-    if (occupancy.get(slot.id) === null) {
-      occupancy.set(slot.id, socketId);
-      return slot;
-    }
+function teamCounts() {
+  const players = Object.fromEntries(TEAMS.map((t) => [t.id, 0]));
+  for (const [, s] of io.sockets.sockets) {
+    if (s.data.team) players[s.data.team.id] += 1;
   }
-  return null;
+  return { scores: { ...scores }, players };
 }
 
-function freeSlot(socketId) {
-  for (const [id, owner] of occupancy) {
-    if (owner === socketId) occupancy.set(id, null);
-  }
+function currentStage() {
+  if (stageOverride !== null) return stageOverride;
+  if (phase !== 'play') return STAGES.length - 1;
+  const elapsed = PLAY_MS - Math.max(0, phaseEndsAt - Date.now());
+  return clamp(Math.floor((elapsed / PLAY_MS) * STAGES.length), 0, STAGES.length - 1);
 }
 
-function playerCount() {
-  return [...occupancy.values()].filter(Boolean).length;
+function statePayload() {
+  return {
+    phase,
+    round,
+    endsAt: phaseEndsAt,
+    duration: phase === 'play' ? PLAY_MS : RESULT_MS,
+    stage: currentStage(),
+    stages: STAGES,
+  };
 }
 
-// capacity travels with every count so the phone never hardcodes the slot total
-function playersPayload() {
-  return { count: playerCount(), capacity: SLOTS.length };
+// Ranking the RESULT screen shows. UE owns the real one (the dish is built in the engine);
+// the drop count is only the fallback so the phones still resolve a round with UE offline
+// — which is exactly the state every rehearsal and every video capture runs in.
+function resolveRank() {
+  const byDrops = [...TEAMS].sort((a, b) => scores[b.id] - scores[a.id]).map((t) => t.id);
+  const order =
+    engineRank && engineRank.length === TEAMS.length ? engineRank : byDrops;
+  return {
+    round,
+    order,
+    source: engineRank ? 'engine' : 'server',
+    scores: { ...scores },
+  };
+}
+
+function startPlay() {
+  phase = 'play';
+  round += 1;
+  scores = Object.fromEntries(TEAMS.map((t) => [t.id, 0]));
+  engineRank = null;
+  stageOverride = null;
+  phaseEndsAt = Date.now() + PLAY_MS;
+  io.emit('state', statePayload());
+  io.emit('teams', teamCounts());
+  console.log(`ROUND ${round} play`);
+  setTimeout(startResult, PLAY_MS);
+}
+
+function startResult() {
+  phase = 'result';
+  phaseEndsAt = Date.now() + RESULT_MS;
+  lastRank = resolveRank();
+  io.emit('state', statePayload());
+  io.emit('rank', lastRank);
+  console.log(
+    `ROUND ${round} result (${lastRank.source}): ${lastRank.order.join(' > ')} ` +
+      `[${TEAMS.map((t) => `${t.id} ${scores[t.id]}`).join(', ')}]`,
+  );
+  setTimeout(startPlay, RESULT_MS);
 }
 
 const app = express();
@@ -103,174 +150,84 @@ app.use(express.static(path.join(__dirname, 'public')));
 // Render health check + wake-up ping target (free tier sleeps when idle).
 // `clients` counts every socket (players + Unreal): players 0 / clients 1 => Unreal is on.
 app.get('/health', (req, res) => {
-  res.json({ ok: true, players: playerCount(), clients: io.engine.clientsCount });
+  const { players } = teamCounts();
+  const total = Object.values(players).reduce((a, b) => a + b, 0);
+  res.json({ ok: true, players: total, byTeam: players, clients: io.engine.clientsCount, phase, round });
 });
 
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: '*' },
-  // Tight heartbeat: locked/backgrounded phones must free their slot fast
-  // (slots are finite; socket.io defaults would keep a dead connection ~45s).
+  // Tight heartbeat so a locked/backgrounded phone drops out of the team count fast.
   pingInterval: 10000,
   pingTimeout: 8000,
 });
 
-// FIFO of socket.ids waiting for a slot while all of them are taken.
-const waiting = [];
-
-// --- generation state ---
-let gen = 1;
-let phase = 'live'; // 'live' | 'result'
-let phaseEndsAt = 0;
-let genDrops = []; // {slotId, color, x, force, t} for the running generation
-let seeds = []; // [{color}] carried into the current LIVE from gallery reactions
-let nextSeeds = []; // reactions collected during RESULT, applied to the next LIVE
-const gallery = []; // archived generations, newest first
-
-function findSocketBySlot(slotId) {
-  for (const [, s] of io.sockets.sockets) {
-    if (s.data.slot && s.data.slot.id === slotId) return s;
-  }
-  return null;
-}
-
-function phasePayload() {
-  return {
-    phase,
-    gen,
-    endsAt: phaseEndsAt,
-    duration: phase === 'live' ? GEN_LIVE_MS : GEN_RESULT_MS,
-    seeds: seeds.length,
-  };
-}
-
-function publicGallery() {
-  return gallery.map((e) => ({
-    gen: e.gen,
-    total: e.total,
-    players: e.players.length,
-    dropsSample: e.drops.slice(0, 30).map((d) => ({ x: d.x, c: d.color })),
-    cards: e.cards.map((c) => ({ slotId: c.slotId, color: c.color, deco: c.deco })),
-  }));
-}
-
-function startLive() {
-  phase = 'live';
-  seeds = nextSeeds.splice(0);
-  genDrops = [];
-  phaseEndsAt = Date.now() + GEN_LIVE_MS;
-  io.emit('phase', phasePayload());
-  console.log(`GEN ${gen} live (seeds: ${seeds.length})`);
-  setTimeout(startResult, GEN_LIVE_MS);
-}
-
-function startResult() {
-  phase = 'result';
-  phaseEndsAt = Date.now() + GEN_RESULT_MS;
-  const entry = {
-    gen,
-    total: genDrops.length,
-    players: [...new Set(genDrops.map((d) => d.slotId))],
-    drops: genDrops.slice(0, 120),
-    cards: [],
-  };
-  gallery.unshift(entry);
-  if (gallery.length > GALLERY_MAX) gallery.length = GALLERY_MAX;
-
-  io.emit('phase', phasePayload());
-  for (const [, s] of io.sockets.sockets) {
-    if (!s.data.slot) continue;
-    const mine = genDrops.filter((d) => d.slotId === s.data.slot.id).slice(0, 60);
-    s.emit('result', { gen, total: entry.total, players: entry.players.length, mine });
-  }
-  io.emit('gallery', publicGallery());
-  console.log(`GEN ${gen} result: ${entry.total} drops by ${entry.players.length}`);
-  gen += 1;
-  setTimeout(startLive, GEN_RESULT_MS);
-}
-
-function assignSlot(socket) {
-  const slot = takeSlot(socket.id);
-  if (!slot) return false;
-  socket.data.slot = slot;
-  socket.emit('assigned', { ...slot, rgb: hexToRgb(slot.color) });
-  io.emit('players', playersPayload());
-  return true;
-}
-
 io.on('connection', (socket) => {
-  // A connection becomes a "player" only after it sends 'join'.
-  // Unreal just listens for 'BallDrop' and never joins, so it holds no slot.
-  socket.data.slot = null;
-  socket.data.joined = false; // stays false for Unreal — that's what lets it fire sound cues
+  // A connection becomes a "player" only after it sends 'join' with a team.
+  // Unreal just listens for '{Season}_BallDrop' and never joins, so it holds no team —
+  // and that is exactly what lets it drive sound cues and the ranking.
+  socket.data.team = null;
+  socket.data.joined = false;
   socket.data.lastCue = 0;
+  socket.data.lastDrop = 0;
   console.log(`Connected '${socket.id}', sockets: ${io.engine.clientsCount}`);
-  socket.emit('phase', phasePayload());
-  socket.emit('players', playersPayload());
-  socket.emit('gallery', publicGallery());
+  socket.emit('state', statePayload());
+  socket.emit('teams', teamCounts());
+  if (lastRank) socket.emit('rank', lastRank);
 
-  socket.on('join', () => {
+  socket.on('join', (payload = {}) => {
+    if (!payload || typeof payload !== 'object') payload = {};
+    const team = TEAM_BY_ID.get(String(payload.team || '').toLowerCase());
+    if (!team) return; // an unknown team must not silently become a player
     socket.data.joined = true;
-    if (socket.data.slot) return; // already assigned
-    if (assignSlot(socket)) {
-      console.log(`Joined ${socket.data.slot.id} '${socket.id}', players: ${playerCount()}`);
-      return;
-    }
-    if (!waiting.includes(socket.id)) waiting.push(socket.id);
-    socket.emit('full', playersPayload());
-    console.log(`Join queued (full) '${socket.id}', waiting: ${waiting.length}`);
+    socket.data.team = team;
+    socket.emit('joined', { team: team.id, ko: team.ko, color: team.color, rgb: hexToRgb(team.color) });
+    teamsDirty = true;
+    console.log(`Joined ${team.id} '${socket.id}'`);
   });
 
   socket.on('drop', (payload = {}) => {
     // default param only covers undefined — a null payload must not crash a public server
     if (!payload || typeof payload !== 'object') payload = {};
-    const slot = socket.data.slot;
-    if (!slot) return; // spectator / not joined
-    if (phase !== 'live') return; // drops only land while the creature is alive
+    const team = socket.data.team;
+    if (!team) return; // spectator / hasn't picked a season
+    if (phase !== 'play') return; // drops only land while the dish is being cooked
 
     const now = Date.now();
-    const last = lastDrop.get(slot.id) || 0;
-    if (now - last < COOLDOWN_MS) {
-      socket.emit('cooldown', { remaining: COOLDOWN_MS - (now - last) });
+    if (now - socket.data.lastDrop < COOLDOWN_MS) {
+      socket.emit('cooldown', { remaining: COOLDOWN_MS - (now - socket.data.lastDrop) });
       return;
     }
-    lastDrop.set(slot.id, now);
+    socket.data.lastDrop = now;
 
     const x = clamp(Number(payload.x) || 0, -SPAWN_X_RANGE, SPAWN_X_RANGE);
     const force = clamp(Number(payload.force) || 0, 0, 1);
 
     const out = {
       value: true,
-      playerId: slot.id,
+      team: team.id,
       x: Number(x.toFixed(2)),
       force: Number(force.toFixed(2)),
     };
 
-    io.emit(slot.event, out); // Unreal binds Player{n}_BallDrop; web clients ignore it
+    io.emit(team.event, out); // Unreal binds {Season}_BallDrop; web clients ignore it
     socket.emit('dropped', { cooldown: COOLDOWN_MS });
-    console.log(`${slot.event} x=${out.x} force=${out.force}`);
 
-    // crowd ripple on everyone else's phone (Unreal ignores unknown events)
-    socket.volatile.broadcast.emit('peerDrop', { x: out.x, color: slot.color });
+    scores[team.id] += 1;
+    teamsDirty = true;
 
-    // pair hit: someone else dropped nearby moments ago -> both phones feel it
-    const partner = [...genDrops]
-      .reverse()
-      .find((d) => d.slotId !== slot.id && now - d.t < PAIR_WINDOW_MS && Math.abs(d.x - out.x) <= PAIR_DX);
-    if (genDrops.length < 400) {
-      genDrops.push({ slotId: slot.id, color: slot.color, x: out.x, force: out.force, t: now });
-    }
-    if (partner) {
-      socket.emit('pairHit', { color: partner.color, playerId: partner.slotId });
-      const ps = findSocketBySlot(partner.slotId);
-      if (ps) ps.emit('pairHit', { color: slot.color, playerId: slot.id });
-    }
+    // crowd ripple on everyone else's phone in that team's color (Unreal ignores unknown events)
+    socket.volatile.broadcast.emit('peerDrop', { x: out.x, color: team.color, team: team.id });
   });
 
-  // Unreal -> phones: sound cue. Two ways in, so the BP side can use whichever is fewer nodes:
+  // --- Unreal -> phones ---------------------------------------------------
+  // Both channels below are gated on `joined === false`: a phone must not be able to
+  // drive the audience's speakers or fake the ranking.
+
+  // sound cue. Two ways in, so the BP side can use whichever is fewer nodes:
   //   emit 'Sound' with the variable as payload, or emit an event named after the cue itself.
   function cue(raw) {
-    // only a non-player socket may drive the audience's speakers; a phone must not
     if (socket.data.joined) return;
     const key = typeof raw === 'string' ? raw : raw && (raw.name || raw.cue || raw.value);
     const matched = CUE_BY_LOWER.get(String(key || '').trim().toLowerCase());
@@ -288,67 +245,80 @@ io.on('connection', (socket) => {
   socket.on('Collision', () => cue('Collision'));
   for (const name of CUE_NAMES) socket.on(name, () => cue(name));
 
-  // decorated result card -> gallery (deco = sticker placements only, no free text)
-  socket.on('saveCard', (payload = {}) => {
-    if (!payload || typeof payload !== 'object') payload = {};
-    const slot = socket.data.slot;
-    if (!slot || phase !== 'result' || !gallery.length) return;
-    const deco = Array.isArray(payload.deco)
-      ? payload.deco.slice(0, 24).map((d) => ({
-          k: clamp(Math.round(Number(d && d.k) || 0), 0, 4),
-          x: clamp(Number(d && d.x) || 0, 0, 1),
-          y: clamp(Number(d && d.y) || 0, 0, 1),
-          s: clamp(Number(d && d.s) || 1, 0.4, 2.5),
-        }))
-      : [];
-    const entry = gallery[0];
-    const card = { slotId: slot.id, color: slot.color, deco };
-    const existing = entry.cards.findIndex((c) => c.slotId === slot.id);
-    if (existing !== -1) entry.cards[existing] = card;
-    else entry.cards.push(card);
-    io.emit('gallery', publicGallery());
-  });
+  // ranking (준혁 0807 <엔진에서 서버으로>: rank1 : spring … rank4 : winter).
+  // Same two-shapes-in rule as the cues: one 'Rank' with the whole order, or four
+  // separate rank{n} events. Partial orders are held until all four arrive.
+  const rankBuf = new Map();
+  function setRank(n, raw) {
+    if (socket.data.joined) return;
+    const team = TEAM_BY_ID.get(String(typeof raw === 'string' ? raw : (raw && (raw.value || raw.team || raw.name)) || '')
+      .trim()
+      .toLowerCase());
+    if (!team || n < 1 || n > TEAMS.length) return;
+    rankBuf.set(n, team.id);
+    if (rankBuf.size < TEAMS.length) return;
 
-  // gallery reaction -> becomes a seed object in the next generation
-  socket.on('react', (payload = {}) => {
-    if (!payload || typeof payload !== 'object') payload = {};
-    if (phase !== 'result') return;
-    const entry = gallery.find((e) => e.gen === Number(payload.gen));
-    const card = entry && entry.cards[Math.round(Number(payload.card))];
-    if (!card) return;
-    if (nextSeeds.length < 12) nextSeeds.push({ color: card.color });
-    io.emit('seeds', { count: nextSeeds.length });
-    const owner = findSocketBySlot(card.slotId);
-    if (owner && owner !== socket) {
-      owner.emit('reacted', { by: socket.data.slot ? socket.data.slot.id : '?' });
+    const order = [];
+    for (let i = 1; i <= TEAMS.length; i++) order.push(rankBuf.get(i));
+    rankBuf.clear();
+    if (new Set(order).size !== TEAMS.length) return; // a season listed twice isn't a ranking
+    engineRank = order;
+    console.log(`rank from engine: ${order.join(' > ')}`);
+    // UE finishes the dish *as* the round ends, so the ranking routinely lands a beat
+    // after startResult(). Late is normal, not invalid — adopt it and re-emit, or the
+    // phones sit on the drop-count fallback for a round the engine actually judged.
+    if (phase === 'result') {
+      lastRank = resolveRank();
+      io.emit('rank', lastRank);
+      console.log(`rank applied late: ${lastRank.order.join(' > ')}`);
     }
+  }
+  socket.on('Rank', (payload) => {
+    if (socket.data.joined) return;
+    // { rank1:'spring', … } | ['spring', …] | { order:[…] }
+    const src = Array.isArray(payload) ? payload : payload && (Array.isArray(payload.order) ? payload.order : null);
+    if (src) {
+      src.slice(0, TEAMS.length).forEach((v, i) => setRank(i + 1, v));
+      return;
+    }
+    if (!payload || typeof payload !== 'object') return;
+    for (let i = 1; i <= TEAMS.length; i++) {
+      if (payload[`rank${i}`] !== undefined) setRank(i, payload[`rank${i}`]);
+    }
+  });
+  for (let i = 1; i <= TEAMS.length; i++) socket.on(`rank${i}`, (payload) => setRank(i, payload));
+
+  // 조리 단계를 UE가 직접 알려줄 때 (선택). 없으면 서버가 라운드 경과로 계산한다.
+  socket.on('Stage', (payload) => {
+    if (socket.data.joined) return;
+    const raw = typeof payload === 'object' && payload !== null ? payload.value ?? payload.stage : payload;
+    const idx = STAGES.indexOf(String(raw || '').trim());
+    const n = idx !== -1 ? idx : Math.round(Number(raw));
+    if (!Number.isFinite(n) || n < 0 || n >= STAGES.length) return;
+    stageOverride = n;
+    io.emit('state', statePayload());
   });
 
   socket.on('disconnect', () => {
-    const qi = waiting.indexOf(socket.id);
-    if (qi !== -1) waiting.splice(qi, 1);
-    if (!socket.data.slot) return;
-
-    const slotId = socket.data.slot.id;
-    freeSlot(socket.id);
-    lastDrop.delete(slotId); // don't hand the leaver's cooldown to the next occupant
-    console.log(`Left ${slotId} '${socket.id}', players: ${playerCount()}`);
-
-    // Promote the longest-waiting client, as promised by the "자리 없음" overlay.
-    while (waiting.length) {
-      const next = io.sockets.sockets.get(waiting.shift());
-      if (next && assignSlot(next)) {
-        console.log(`Promoted '${next.id}' to ${next.data.slot.id}, players: ${playerCount()}`);
-        break;
-      }
+    if (socket.data.team) {
+      console.log(`Left ${socket.data.team.id} '${socket.id}'`);
+      teamsDirty = true;
     }
-    io.emit('players', playersPayload());
   });
 });
 
+// One scoreboard tick for everyone instead of a broadcast per drop — at crowd scale
+// the per-drop version is O(players²) messages.
+setInterval(() => {
+  if (!teamsDirty) return;
+  teamsDirty = false;
+  io.emit('teams', teamCounts());
+}, TEAMS_BROADCAST_MS);
+
 server.listen(PORT, () => {
   console.log(`listening on *:${PORT}`);
-  startLive();
+  round = 0; // startPlay() increments — the first round is 1
+  startPlay();
   // Print LAN URLs so phones on the same Wi-Fi know where to connect.
   const nets = os.networkInterfaces();
   for (const name of Object.keys(nets)) {

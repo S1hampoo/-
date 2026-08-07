@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import { Instance, Instances } from '@react-three/drei';
+import { useUiStore } from '../store';
+import { season } from '../seasons';
 
 interface Bead {
   x: number;
@@ -9,12 +11,12 @@ interface Bead {
   color: string;
 }
 
-const CHROME_TINTS = ['#f6f6ff', '#ffd0f4', '#d9fff0'];
-
 // volumetric border — "테두리의 볼륨" guideline: the frame is sculptural, not a line
 export function BeadFrame() {
   const width = useThree((s) => s.viewport.width);
   const height = useThree((s) => s.viewport.height);
+  const team = useUiStore((s) => s.team);
+  const tints = season(team).toys;
 
   const beads = useMemo<Bead[]>(() => {
     const inset = 0.3;
@@ -44,15 +46,15 @@ export function BeadFrame() {
         x,
         y,
         s: i % 2 === 0 ? 0.17 : 0.1,
-        color: CHROME_TINTS[i % CHROME_TINTS.length],
+        color: tints[i % tints.length],
       });
     }
     // bigger corner ornaments
     for (const [cx, cy] of [[-1, 1], [1, 1], [1, -1], [-1, -1]] as const) {
-      out.push({ x: (cx * w) / 2, y: (cy * h) / 2, s: 0.27, color: '#ffd0f4' });
+      out.push({ x: (cx * w) / 2, y: (cy * h) / 2, s: 0.27, color: tints[0] });
     }
     return out;
-  }, [width, height]);
+  }, [width, height, tints]);
 
   return (
     <Instances limit={220} frustumCulled={false}>

@@ -17,8 +17,9 @@ interface Pt {
 
 export function Pad() {
   const phase = useUiStore((s) => s.phase);
+  const team = useUiStore((s) => s.team);
   const locked = useUiStore((s) => s.locked);
-  const playable = phase === 'playing' && !locked;
+  const playable = !!team && phase === 'play' && !locked;
 
   const padRef = useRef<HTMLDivElement>(null!);
   const guideRef = useRef<HTMLDivElement>(null!);

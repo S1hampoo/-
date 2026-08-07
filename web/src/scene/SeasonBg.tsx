@@ -1,36 +1,33 @@
 import { useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-
-// Good Luck 發發發 poster gradient: hot pink → soft pink → white → yellow → green
-const STOPS: ReadonlyArray<[number, string]> = [
-  [0, '#ff2fb3'],
-  [0.26, '#ff9fd8'],
-  [0.5, '#ffffff'],
-  [0.72, '#ffe83a'],
-  [1, '#2fd05e'],
-];
+import { useUiStore } from '../store';
+import { season } from '../seasons';
 
 const BG_Z = -3;
 
-export function GradientBg() {
+// 선택한 계절이 배경이 된다. 4스톱 그라데이션을 캔버스에서 굽고 평면에 붙인다 —
+// 공모 요강 "밝고 선명·저명도 지양"이 명시 조건이라 어느 계절도 어두운 쪽으로 가지 않는다.
+export function SeasonBg() {
+  const team = useUiStore((s) => s.team);
   const width = useThree((s) => s.viewport.width);
   const height = useThree((s) => s.viewport.height);
   const camZ = useThree((s) => s.camera.position.z);
 
   const texture = useMemo(() => {
+    const stops = season(team).grad;
     const c = document.createElement('canvas');
     c.width = 2;
     c.height = 512;
     const ctx = c.getContext('2d')!;
     const g = ctx.createLinearGradient(0, 0, 0, 512);
-    for (const [at, color] of STOPS) g.addColorStop(at, color);
+    stops.forEach((color, i) => g.addColorStop(i / (stops.length - 1), color));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 2, 512);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
-  }, []);
+  }, [team]);
 
   // the plane sits behind z=0, so scale the z=0 viewport up to cover the frustum there
   const k = ((camZ - BG_Z) / camZ) * 1.05;

@@ -5,13 +5,18 @@
 폰 터치가 UE 화면의 공 스폰까지 이어지는 end-to-end 연결을 검증한다.
 
 ```
-[모바일 웹]  --drop(x,force)-->  [Node/Socket.IO 서버]  --Player1_BallDrop-->  [Unreal / SocketIOClient-Unreal]
-  P1/P2/P3                        슬롯배정·쿨다운·대기큐     Player2_BallDrop        공 스폰 (색은 이벤트별로 이미 바인딩)
-                                                          Player3_BallDrop
+[모바일 웹]  --drop(x,force)-->  [Node/Socket.IO 서버]  --Spring_BallDrop-->  [Unreal / SocketIOClient-Unreal]
+  봄·여름·가을·겨울 4팀             팀 판정·쿨다운·점수         Summer_BallDrop        공 스폰 (색은 이벤트별로 이미 바인딩)
+                                                           Fall_BallDrop
+                                                           Winter_BallDrop
 
-[모바일 웹]  <--cue(name)--   [Node/Socket.IO 서버]  <--Sound / Effect_3--  [Unreal]
-  사운드 재생                     이름 검증·브로드캐스트                        충돌·계절 전환
+[모바일 웹]  <--cue / rank--   [Node/Socket.IO 서버]  <--Sound / rank1~4--  [Unreal]
+  사운드·순위 표시                  이름 검증·브로드캐스트                     충돌·계절 전환·라운드 순위
 ```
+
+> **0807 블루프린트 기준** (준혁 «중앙 미디어아트 공모전 블루프린트», 테마 「계절을 요리하다」).
+> 그 이전의 `Player0~9_BallDrop` 고정 슬롯 모델은 **`slots-player0-9` 브랜치**에 보존돼 있다 —
+> 슬롯이 UE 이벤트와 1:1이라 슬롯 수가 곧 동시 접속 상한이었고, 팀 모델은 4개 이벤트로 인원 제한이 없다.
 
 - **웹 레이어 (해민)**: 이 저장소의 서버·모바일 웹·배포 설정
 - **Unreal (준혁)**: 패키지 빌드 — 스텁·매니페스트는 저장소 루트, 본체는 Releases
@@ -65,40 +70,58 @@ repo에 `render.yaml`이 들어있어서 Blueprint로 붙이면 설정 없이 �
 
 ## Unreal 연동 (준혁님)
 
-준혁님이 이미 만든 `Player1_BallDrop` / `Player2_BallDrop` / `Player3_BallDrop` 세 이벤트를 **그대로** 씀.
-이 서버가 슬롯(P1/P2/P3)에 따라 해당 이벤트를 emit한다. Unreal 측 추가 작업 없음.
+블루프린트의 `<서버에서 엔진으로>` 표 그대로, 네 계절 이벤트를 emit한다.
+관객이 오프닝 화면에서 고른 계절이 곧 어느 이벤트로 나갈지를 정한다.
 
-### 서버가 보내는 payload (각 `Player{n}_BallDrop`)
+| 팀 | 이벤트 | 폰 UI 색 |
+|------|--------|------|
+| 봄 | `Spring_BallDrop` | `#FC016E` 핑크 |
+| 여름 | `Summer_BallDrop` | `#00BEAD` 청록 |
+| 가을 | `Fall_BallDrop` | `#FF8500` 주황 |
+| 겨울 | `Winter_BallDrop` | `#1BB5FE` 하늘 |
+
+### 서버가 보내는 payload (각 `{Season}_BallDrop`)
 
 ```json
-{ "value": true, "playerId": "P1", "x": 5.2, "force": 0.62 }
+{ "value": true, "team": "summer", "x": 5.2, "force": 0.62 }
 ```
 
 | 필드 | 범위 | Unreal에서 쓰는 곳 |
 |------|------|--------------------|
 | `value` | 항상 true | 기존 BP 호환용 (안 깨지게 유지) |
-| `playerId` | P1 / P2 / P3 | 로그·구분용 (색은 이벤트로 이미 구분됨) |
+| `team` | spring / summer / fall / winter | 로그·구분용 (색은 이벤트로 이미 구분됨) |
 | `x` | **-10 ~ 10** | Spawn Transform **Location X** (지금 Random Float 자리에 그대로 대입) |
 | `force` | **0 ~ 1** | 아래 방향 초기 임펄스 세기 (원하는 최대 임펄스에 곱해서 사용) |
 
 > `x` 범위를 지금 BP의 `Random Float in Range(-10, 10)` 과 똑같이 맞춰뒀으니,
 > Random 노드를 payload의 `x`로 교체만 하면 바로 붙는다.
-> `force`는 핀볼 방식 확정 후 붙이면 되고, 안 붙여도 공은 떨어진다.
 > **색은 이벤트별로 이미 바인딩돼 있으니 payload에 안 실림.**
 
-## ⚠️ 확인 필요 — 색 ↔ 플레이어 순서
+⚠️ 위 폰 UI 색은 준혁님 `Player0~9` 스와치 시트(2026-08-05)에서 계절별로 골라 온 임시값이다.
+UE가 계절 이벤트에 실제로 박아둔 볼 색이 다르면 `server.js`의 `TEAMS` 배열 `color` 한 줄씩만 바꾸면 된다
+(폰은 색을 갖고 있지 않고 서버 `joined` 페이로드로 받는다).
 
-폰 UI 색을 **Unreal이 각 이벤트에 박아둔 볼 색**과 맞춰야 함 (안 맞으면 폰은 마젠타인데 공은 노랑).
-영상에서 뽑은 실제 볼 색은 **초록 `#4BE87F` · 마젠타 `#E71CA7` · 노랑 `#FFDE3D`**.
-현재 `server.js`의 `SLOTS`는:
+## 순위 — Unreal → 폰 (준혁님 작업 1건)
 
-| 슬롯 | 이벤트 | 폰 UI 색 (임시) |
-|------|--------|------|
-| P1 | Player1_BallDrop | 마젠타 `#E71CA7` |
-| P2 | Player2_BallDrop | 초록 `#4BE87F` |
-| P3 | Player3_BallDrop | 노랑 `#FFDE3D` |
+블루프린트의 `<엔진에서 서버으로>` 표. 요리가 완성되면 UE가 계절 순위를 서버로 쏘고,
+서버가 그것을 접속한 모든 폰의 결과 화면에 뿌린다.
 
-준혁님의 Player1/2/3 ↔ 색 실제 순서를 알려주면 `SLOTS`의 `color` 한 줄만 바꾸면 됨.
+```
+Emit  'rank1'  "winter"                                       // 네 번 나눠 쏘기
+Emit  'rank2'  "fall"      …
+Emit  'Rank'   { "rank1":"winter", …, "rank4":"summer" }      // 한 번에 쏘기
+Emit  'Rank'   ["winter","fall","spring","summer"]            // 배열도 받는다
+```
+
+- 네 자리가 모두 채워져야 순위로 인정된다 (같은 계절이 두 번 들어오면 무시).
+- **라운드가 끝난 뒤에 도착해도 된다** — UE는 요리를 다 끓이고 나서 판정하므로, 결과 페이즈에
+  들어온 순위는 그 자리에서 반영돼 폰에 다시 방송된다.
+- 순위를 안 보내면 폰은 **팀별 드롭 수**로 매긴 순위를 대신 쓴다 (`source: "server"`).
+  UE 없이 리허설·영상 촬영을 돌릴 때 결과 화면이 비지 않게 하려는 폴백이다.
+- `join`을 보내는 소켓(=폰)은 순위를 못 쏜다. 사운드 큐와 같은 판별식이다.
+
+**(선택) 조리 단계** — 지금은 서버가 라운드 경과를 4등분해 `밥 → 고기 → 야채 → 소스`를 표시한다.
+UE가 실제 단계를 쥐고 있다면 `Emit 'Stage' 2` 또는 `Emit 'Stage' "야채"`로 덮어쓸 수 있다.
 
 ## 사운드 — Unreal → 폰 (준혁님 작업 1건)
 
@@ -135,8 +158,9 @@ Emit  'Effect_3'   (payload 없음)                      // 이벤트 이름 자
 
 검증은 UE 없이도 됨 — `node test-client.js` 가 두 호출 형태·오타 거부·폰 차단을 함께 확인한다.
 
-> 폰 오디오는 iOS 정책상 **첫 터치 이후에** 열린다. 접속 첫 화면의 튜토리얼 오버레이(`ui/Tutorial.tsx`)
-> "시작하기" 탭이 그 관문 역할을 겸한다 — 조작법 안내와 **무음 모드 해제·볼륨 안내**가 같이 붙어 있다.
+> 폰 오디오는 iOS 정책상 **첫 터치 이후에** 열린다. 오프닝 화면(`ui/Opening.tsx`)의 **계절 선택 탭**이
+> 그 관문을 겸한다 — 팀을 안 고르면 플레이 화면으로 못 가므로 건너뛸 수 있는 경로가 없다.
+> 무음 모드 해제·볼륨 안내도 같은 화면에 붙어 있다.
 > (아이폰 측면 무음 스위치가 켜져 있으면 웹 오디오는 그냥 안 들린다. 폰이 스피커인 이 작업에선 치명적.)
 
 **준혁님 전달용 안내**(GitHub Desktop pull 절차 + UE 작업 목록)는 저장소에 두지 않는다 —
@@ -146,26 +170,32 @@ repo 사본이 낡으면 준혁님이 옛 판을 보게 되므로, PDF를 직접
 
 | 방향 | 이벤트 | payload |
 |------|--------|---------|
-| 웹 → 서버 | `join` | (없음) — 슬롯 요청 |
-| 서버 → 웹 | `assigned` | `{ id, color, rgb }` |
-| 서버 → 웹 | `full` | 자리 없음 → 대기 큐 등록 (자리 나면 자동 배정) |
+| 웹 → 서버 | `join` | `{ team }` — 고른 계절 |
+| 서버 → 웹 | `joined` | `{ team, ko, color, rgb }` |
 | 웹 → 서버 | `drop` | `{ x, force }` |
-| 서버 → **Unreal** | `Player{n}_BallDrop` | 위 payload |
+| 서버 → **Unreal** | `{Season}_BallDrop` | 위 payload |
+| 서버 → 웹 | `state` | `{ phase, round, endsAt, duration, stage, stages }` |
+| 서버 → 웹 | `teams` | `{ scores, players }` — 팀별 드롭 수·접속자 수 |
+| 서버 → 웹 | `rank` | `{ round, order, source, scores }` — 결과 화면 순위 |
+| 서버 → 웹 | `peerDrop` | `{ x, color, team }` — 남의 탭이 내 화면 가장자리에 |
 | **Unreal** → 서버 | `Sound` (또는 큐 이름 자체) | `{ name }` — 위 사운드 절 |
+| **Unreal** → 서버 | `rank1`~`rank4` / `Rank` | 위 순위 절 |
 | 서버 → 웹 | `cue` | `{ name }` — 폰이 해당 사운드 재생 |
 
 ## 설계 메모
 
-- **슬롯 3개**: 웹 클라가 `join` 하면 P1/P2/P3 중 빈 자리 배정. 슬롯이 곧 emit할 이벤트를 결정. Unreal은 `join` 안 하므로 슬롯 안 먹음.
-- **대기 큐**: 4번째 이후 접속은 FIFO 대기, 자리가 나면 오래 기다린 순으로 자동 승격.
-- **쿨다운**: 플레이어별 `COOLDOWN_MS`(기본 800ms) 서버측 강제 → 연속 스팸 차단. 슬롯 반납 시 잔여 쿨다운은 초기화.
-- **셀룰러 대비**: ping 10s/8s(죽은 연결이 슬롯을 오래 못 잡게), 드롭은 volatile emit(끊김 중 입력은 버림), 탭 이탈 시 즉시 슬롯 반납.
-- 핀볼 룰 확정 시 `drop` payload와 `Player{n}_BallDrop` payload만 확장하면 됨 (스키마 한 곳).
+- **4팀·인원 무제한**: 웹 클라가 `join { team }` 하면 그 계절에 편입. 팀이 곧 emit할 이벤트를 결정.
+  Unreal은 `join`을 안 하므로 팀을 갖지 않고, 그것이 큐·순위 발신 권한의 판별식이다.
+- **라운드**: `PLAY_MS`(기본 60s) 요리 → `RESULT_MS`(기본 20s) 결과 → 반복. 결과 페이즈엔 드롭이 막힌다.
+- **쿨다운**: 폰별 `COOLDOWN_MS`(기본 800ms) 서버측 강제 → 연속 스팸 차단.
+- **점수판 브로드캐스트**: 드롭마다 쏘면 관객 규모에서 O(N²)이라 250ms 틱으로 묶어 보낸다.
+- **셀룰러 대비**: ping 10s/8s, 드롭은 volatile emit(끊김 중 입력은 버림), 재접속 시 고른 계절로 자동 재편입.
+- 룰이 확장되면 `drop` payload와 `{Season}_BallDrop` payload만 넓히면 됨 (스키마 한 곳).
 
 ## 스모크 테스트
 
 ```bash
-npm start                     # 다른 터미널에서
-node test-client.js           # 4명 접속 + 대기 승격 + null 내성 + Unreal 리스너 시뮬 -> PASS
+PLAY_MS=9000 RESULT_MS=4000 npm start   # 다른 터미널에서 (짧은 라운드로)
+node test-client.js                     # 4팀 접속 + 드롭 라우팅 + 큐 차단 + 엔진/폴백 순위 -> PASS
 URL=https://balldrop-web.onrender.com node test-client.js   # 배포된 서버 검증
 ```

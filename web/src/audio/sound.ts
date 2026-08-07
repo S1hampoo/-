@@ -52,7 +52,7 @@ async function loadAll(c: AudioContext): Promise<void> {
   ]);
   await load(c, 'Background', CUE_FILES.Background);
   // ambience may have been requested before the buffer arrived
-  if (useUiStore.getState().sessionPhase === 'live') setAmbient(true);
+  if (useUiStore.getState().phase === 'play') setAmbient(true);
 }
 
 // must be called from a user gesture — iOS keeps the context suspended until then.

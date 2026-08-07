@@ -1,17 +1,17 @@
 import { Environment, Lightformer } from '@react-three/drei';
 import { BeadFrame } from './BeadFrame';
-import { ToyField } from './ToyField';
+import { IngredientField } from './IngredientField';
 import { Burst } from './Burst';
-import { GradientBg } from './GradientBg';
+import { SeasonBg } from './SeasonBg';
 import { EdgeRipples } from './EdgeRipples';
-import { ResultScene } from './ResultScene';
+import { DishScene } from './DishScene';
 import { useUiStore } from '../store';
 
 export function Scene() {
-  const sessionPhase = useUiStore((s) => s.sessionPhase);
+  const phase = useUiStore((s) => s.phase);
   return (
     <>
-      <GradientBg />
+      <SeasonBg />
 
       {/* custom env map: white key + pink/cyan rims give the chrome its candy tint,
           no external HDR fetch (venue phones on cellular) */}
@@ -25,14 +25,14 @@ export function Scene() {
       </Environment>
 
       <BeadFrame />
-      {sessionPhase === 'live' ? (
+      {phase === 'play' ? (
         <>
-          <ToyField />
+          <IngredientField />
           <Burst />
           <EdgeRipples />
         </>
       ) : (
-        <ResultScene />
+        <DishScene />
       )}
     </>
   );

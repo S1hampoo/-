@@ -1,36 +1,46 @@
 import { io, type Socket } from 'socket.io-client';
-import { useUiStore, type Deco, type GalleryEntry, type ResultData, type Rgb, type SessionPhase } from '../store';
+import { useUiStore, type Phase, type Rank, type Rgb, type TeamTally } from '../store';
+import type { SeasonId } from '../seasons';
 import { isCueName, playCue, playSfx, setAmbient } from '../audio/sound';
 
 let socket: Socket | null = null;
 let unlockTimer: ReturnType<typeof setTimeout> | undefined;
-let flashTimer: ReturnType<typeof setTimeout> | undefined;
-
-function flash(color: string): void {
-  useUiStore.getState().setFlash(color);
-  clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => useUiStore.getState().clearFlash(), 900);
-}
 
 export function initSocket(): void {
   if (socket) return;
   socket = io();
 
   socket.on('connect', () => {
-    useUiStore.getState().setPhase('waiting');
-    socket!.emit('join');
+    useUiStore.getState().setConn('ready');
+    // reconnect: the team survives on the phone, so re-take it without another opening screen
+    const team = useUiStore.getState().team;
+    if (team) socket!.emit('join', { team });
   });
-  socket.on('assigned', ({ id, color, rgb }: { id: string; color: string; rgb: Rgb }) => {
-    useUiStore.getState().assigned(id, color, rgb);
+
+  socket.on('joined', ({ team, color, rgb }: { team: SeasonId; color: string; rgb: Rgb }) => {
+    useUiStore.getState().joined(team, color, rgb);
   });
-  socket.on('full', ({ capacity }: { count: number; capacity: number }) => {
-    useUiStore.getState().setCapacity(capacity);
-    useUiStore.getState().setPhase('full');
+
+  socket.on(
+    'state',
+    (s: { phase: Phase; round: number; endsAt: number; duration: number; stage: number; stages: string[] }) => {
+      const prev = useUiStore.getState().phase;
+      useUiStore.getState().setState(s);
+      if (s.phase !== prev) {
+        playSfx('reveal', s.phase === 'play' ? { rate: 1.4, gain: 0.6 } : undefined);
+        setAmbient(s.phase === 'play');
+      }
+    },
+  );
+
+  socket.on('teams', ({ scores, players }: { scores: TeamTally; players: TeamTally }) => {
+    useUiStore.getState().setTeams(scores, players);
   });
-  socket.on('players', ({ count, capacity }: { count: number; capacity: number }) => {
-    useUiStore.getState().setWaitingCount(count);
-    useUiStore.getState().setCapacity(capacity);
+
+  socket.on('rank', (rank: Rank) => {
+    useUiStore.getState().setRank(rank);
   });
+
   socket.on('dropped', ({ cooldown }: { cooldown: number }) => {
     useUiStore.getState().setLocked(true);
     clearTimeout(unlockTimer);
@@ -40,77 +50,35 @@ export function initSocket(): void {
     /* server rejected: stay locked visual */
   });
 
-  // --- generation cycle ---
-  socket.on(
-    'phase',
-    ({ phase, gen, endsAt, duration, seeds }: { phase: SessionPhase; gen: number; endsAt: number; duration: number; seeds: number }) => {
-      const prev = useUiStore.getState().sessionPhase;
-      useUiStore.getState().setSession(phase, gen, endsAt, duration || 60000, seeds);
-      if (phase !== prev) {
-        if (phase === 'result') {
-          playSfx('reveal');
-          setAmbient(false);
-        } else {
-          playSfx('reveal', { rate: 1.4, gain: 0.6 });
-          setAmbient(true);
-        }
-      }
-    },
-  );
-  socket.on('result', (result: ResultData) => {
-    useUiStore.getState().setResult(result);
-  });
-  socket.on('gallery', (gallery: GalleryEntry[]) => {
-    useUiStore.getState().setGallery(gallery);
-  });
-  socket.on('seeds', ({ count }: { count: number }) => {
-    useUiStore.getState().setSeedsCount(count);
-  });
-
   // --- sound cues relayed from Unreal (collision / season / background) ---
   socket.on('cue', ({ name }: { name: string }) => {
     if (isCueName(name)) playCue(name);
   });
 
-  // --- crowd feedback ---
+  // --- crowd feedback: another phone's drop, in that team's color ---
   socket.on('peerDrop', ({ x, color }: { x: number; color: string }) => {
     rippleBus.fire?.(x, color);
   });
-  socket.on('pairHit', ({ color }: { color: string }) => {
-    flash(color);
-    playSfx('pair');
-    if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
-  });
-  socket.on('reacted', () => {
-    flash('#ffffff');
-    playSfx('seed', { rate: 1.2 });
-    if (navigator.vibrate) navigator.vibrate(20);
-  });
 
   socket.on('disconnect', () => {
-    useUiStore.getState().setPhase('disconnected');
+    useUiStore.getState().setConn('disconnected');
   });
 
-  // free the slot immediately when the tab is closed/left (slots are finite — don't hold one hostage),
-  // and reconnect when the page is restored from bfcache
+  // reconnect when the page is restored from bfcache
   window.addEventListener('pagehide', () => socket?.disconnect());
   window.addEventListener('pageshow', () => {
     if (socket && !socket.connected) socket.connect();
   });
 }
 
+export function sendJoin(team: SeasonId): void {
+  socket?.emit('join', { team });
+}
+
 // volatile: a drop is realtime input — discard instead of buffering while
 // disconnected, so a cellular blip doesn't replay a burst of stale drops
 export function sendDrop(x: number, force: number): void {
   socket?.volatile.emit('drop', { x, force });
-}
-
-export function sendCard(deco: Deco[]): void {
-  socket?.emit('saveCard', { deco });
-}
-
-export function sendReact(gen: number, card: number): void {
-  socket?.emit('react', { gen, card });
 }
 
 // tap → scene channel: the Burst component registers a handler here so DOM input
