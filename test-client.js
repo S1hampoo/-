@@ -8,6 +8,16 @@ const ok = [];
 const check = (cond, msg) => (cond ? ok : fail).push(msg);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 조건이 참이 될 때까지 폴링. 배포 서버(WAN)에선 왕복이 수백 ms라 고정 대기가 자주 못 미친다
+async function until(fn, timeout = 8000, step = 100) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (fn()) return true;
+    await sleep(step);
+  }
+  return false;
+}
+
 (async () => {
   // --- UE: never emits 'join', so it may drive cues + rank
   const ue = io(URL);
@@ -32,13 +42,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await Promise.all(phones.map((p) => new Promise((r) => p.on('connect', r))));
 
   phones.forEach((p, i) => p.emit('join', { team: TEAMS[i] }));
-  await sleep(400);
+  // 고정 sleep으로 재면 WAN 왕복에서 흔들린다 — 조건이 참이 될 때까지 기다렸다 판정한다
+  await until(() => joins.every((j, i) => j[0] && j[0].team === TEAMS[i]));
   check(joins.every((j, i) => j[0] && j[0].team === TEAMS[i]), `joined: 4팀 배정 (${joins.map((j) => j[0] && j[0].team).join(',')})`);
+
+  const seated = () => {
+    const m = teamsMsgs[0][teamsMsgs[0].length - 1];
+    return m && TEAMS.every((t) => m.players[t] === 1);
+  };
+  await until(seated);
   const lastTeams = teamsMsgs[0][teamsMsgs[0].length - 1];
-  check(
-    lastTeams && TEAMS.every((t) => lastTeams.players[t] === 1),
-    `teams players: ${lastTeams && JSON.stringify(lastTeams.players)}`,
-  );
+  check(seated(), `teams players: ${lastTeams && JSON.stringify(lastTeams.players)}`);
 
   // --- drops: 팀마다 서로 다른 개수 (fall 3 > summer 2 > spring 1 > winter 0)
   const plan = { spring: 1, summer: 2, fall: 3, winter: 0 };
@@ -46,9 +60,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     phones.forEach((p, i) => {
       if (plan[TEAMS[i]] > round) p.emit('drop', { x: (i - 1.5) * 4, force: 0.5 + i * 0.1 });
     });
-    await sleep(900); // > COOLDOWN_MS
+    await sleep(1100); // > COOLDOWN_MS + WAN 왕복
   }
-  await sleep(400);
+  const expected = Object.values(plan).reduce((a, b) => a + b, 0);
+  await until(() => ueGot.length >= expected);
 
   for (const t of TEAMS) {
     const n = ueGot.filter((g) => g.ev === t).length;
