@@ -1,14 +1,15 @@
+import { Suspense } from 'react';
 import { Environment, Lightformer } from '@react-three/drei';
 import { BeadFrame } from './BeadFrame';
 import { IngredientField } from './IngredientField';
 import { Burst } from './Burst';
 import { SeasonBg } from './SeasonBg';
 import { EdgeRipples } from './EdgeRipples';
-import { DishScene } from './DishScene';
 import { useUiStore } from '../store';
 
 export function Scene() {
   const phase = useUiStore((s) => s.phase);
+  const ended = useUiStore((s) => s.ended);
   return (
     <>
       <SeasonBg />
@@ -24,16 +25,22 @@ export function Scene() {
         <Lightformer form="rect" intensity={1.6} color="#ff3fd8" position={[0, -5, 2]} rotation-x={Math.PI / 2} scale={[10, 10, 1]} />
       </Environment>
 
-      <BeadFrame />
-      {phase === 'play' ? (
+      <Suspense fallback={null}>
+        <BeadFrame />
+      </Suspense>
+      {phase === 'play' && !ended ? (
         <>
-          <IngredientField />
+          {/* IngredientField가 볼 에셋 텍스처를 로드하며 suspend한다 — 경계가 없으면
+              캔버스 전체가 한 프레임 통째로 사라진다 */}
+          <Suspense fallback={null}>
+            <IngredientField />
+          </Suspense>
           <Burst />
           <EdgeRipples />
         </>
-      ) : (
-        <DishScene />
-      )}
+      ) : null}
+      {/* 결과 페이즈의 절차적 그릇(<DishScene/>)은 뺐다 — 계절음식 사진이 그 자리를
+          대신하고, 둘을 같이 두면 사진 위로 흰 돔이 떠 있게 된다 (2026-08-11) */}
     </>
   );
 }

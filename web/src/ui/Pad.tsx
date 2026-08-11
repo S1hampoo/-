@@ -22,9 +22,7 @@ export function Pad() {
   const playable = !!team && phase === 'play' && !locked;
 
   const padRef = useRef<HTMLDivElement>(null!);
-  const guideRef = useRef<HTMLDivElement>(null!);
-  const xreadRef = useRef<HTMLDivElement>(null!);
-  const meterRef = useRef<HTMLElement>(null!);
+  const markRef = useRef<HTMLElement>(null!);
   const touch = useRef({
     active: false,
     start: null as Pt | null,
@@ -37,12 +35,18 @@ export function Pad() {
     const p = (clientX - r.left) / r.width; // 0..1
     return Math.max(-SPAWN_X_RANGE, Math.min(SPAWN_X_RANGE, (p * 2 - 1) * SPAWN_X_RANGE));
   }
-  function moveGuide(clientX: number): void {
+  // 스트립은 사이니지의 가로 폭이다. 내가 만진 자리의 비율이 곧 저 화면에서 공이 떨어질
+  // 자리라, 설명 없이 "저게 내 거다"가 성립한다 — 지운 가이드선이 하던 일의 승계다.
+  function moveMark(clientX: number): void {
     const r = padRef.current.getBoundingClientRect();
-    guideRef.current.style.left = `${clientX - r.left}px`;
-    guideRef.current.style.opacity = '1';
-    xreadRef.current.style.opacity = '1';
-    xreadRef.current.textContent = `x ${padX(clientX).toFixed(1)}`;
+    const p = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+    markRef.current.style.left = `${(p * 100).toFixed(2)}%`;
+    markRef.current.classList.add('live');
+  }
+  function releaseMark(): void {
+    markRef.current.classList.remove('live');
+    markRef.current.classList.add('sent');
+    setTimeout(() => markRef.current?.classList.remove('sent'), 420);
   }
   function instantForce(): number {
     const { samples } = touch.current;
@@ -54,11 +58,6 @@ export function Pad() {
     const v = dt > 0 ? dy / dt : 0;
     return Math.max(0, Math.min(1, v / MAX_FLICK_V));
   }
-  function resetVisuals(): void {
-    guideRef.current.style.opacity = '0';
-    xreadRef.current.style.opacity = '0';
-    meterRef.current.style.width = '0%';
-  }
 
   function onDown(e: PointerEvent<HTMLDivElement>): void {
     if (!playable) return;
@@ -67,7 +66,7 @@ export function Pad() {
     padRef.current.setPointerCapture(e.pointerId);
     t.start = t.last = { x: e.clientX, y: e.clientY, t: performance.now() };
     t.samples = [{ y: e.clientY, t: t.start.t }];
-    moveGuide(e.clientX);
+    moveMark(e.clientX);
   }
   function onMove(e: PointerEvent<HTMLDivElement>): void {
     const t = touch.current;
@@ -75,15 +74,16 @@ export function Pad() {
     t.last = { x: e.clientX, y: e.clientY, t: performance.now() };
     t.samples.push({ y: e.clientY, t: t.last.t });
     if (t.samples.length > 8) t.samples.shift();
-    moveGuide(e.clientX);
-    meterRef.current.style.width = `${(instantForce() * 100).toFixed(0)}%`;
+    moveMark(e.clientX);
   }
   function onUp(): void {
     const t = touch.current;
     if (!t.active || !t.start || !t.last) return;
     t.active = false;
-    resetVisuals();
+    releaseMark();
 
+    // 힘 게이지는 지웠지만 세기 자체는 그대로 보낸다 — UE가 공 크기에 쓰는 값이라
+    // UI를 지운다고 페이로드 의미까지 바꾸면 엔진 쪽이 조용히 달라진다
     const moved = Math.abs(t.last.y - t.start.y) + Math.abs(t.last.x - t.start.x);
     const force = moved < 12 ? TAP_FORCE : instantForce();
     const x = padX(t.last.x);
@@ -96,7 +96,7 @@ export function Pad() {
   }
   function onCancel(): void {
     touch.current.active = false;
-    resetVisuals();
+    releaseMark();
   }
 
   return (
@@ -109,12 +109,9 @@ export function Pad() {
       onPointerUp={onUp}
       onPointerCancel={onCancel}
     >
-      <div ref={guideRef} className="guide" />
-      <div ref={xreadRef} className="xread">
-        x 0.0
-      </div>
-      <div className="meter">
-        <i ref={meterRef} />
+      <div className="signstrip">
+        <span className="signcap">사이니지</span>
+        <i ref={markRef} className="signmark" />
       </div>
     </div>
   );

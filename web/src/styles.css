@@ -1,7 +1,30 @@
+/* 엔진과 같은 서체로 통일 (해민 2026-08-11). 사이니지와 폰이 같은 글자를 쓴다 */
+@font-face {
+  font-family: "HSSummer";
+  src: url("/fonts/hs-summer.woff2") format("woff2"), url("/fonts/hs-summer.ttf") format("truetype");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
 :root {
   --accent: #fc016e;
   --ink: #1a1a1a;
-  --titlesize: min(13vw, 76px);
+  --titlesize: min(14.8vw, 88px);
+  /* 글래스모피즘 (해민 2026-08-11). 표면은 여전히 두 종류다 —
+     흰 유리(정보)와 계절색 유리(내 것·행동). 예전의 딱딱한 오프셋 그림자
+     (0 5px 0)를 걷어내고 안쪽 테두리 + 부드러운 낙하 그림자로 바꾼다. */
+  /* 서체 위계 세 단 (해민 2026-08-11) — 섞여 있으면 무엇이 주인공인지 안 읽힌다.
+     ① 영제만 흩뿌리는 서체 ② 계절·문장 등 큰 메인 텍스트는 엔진과 같은 여름물빛체
+     ③ 설명·안내·상태는 원래의 얌전한 라운드체. */
+  --f-title: "scatterplot-vf", sans-serif;
+  --f-display: "HSSummer", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --f-body: "Arial Rounded MT Bold", ui-rounded, "Baloo 2", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --r: 20px;
+  --glass: rgba(255, 255, 255, 0.34);
+  --glass-solid: rgba(255, 255, 255, 0.46);
+  --edge: inset 0 0 0 1.5px rgba(255, 255, 255, 0.62);
+  --blur: blur(16px) saturate(1.6);
+  --lift: 0 10px 26px rgba(0, 0, 0, 0.13);
 }
 
 * {
@@ -21,7 +44,7 @@ body {
   /* 캔버스가 계절 배경을 칠하기 전 한 프레임 동안 보이는 바탕 */
   background: linear-gradient(180deg, #ff6fc0 0%, #ffd6ec 30%, #ffffff 62%, #c7f5a0 100%);
   color: var(--ink);
-  font-family: "Arial Rounded MT Bold", ui-rounded, "Baloo 2", "Apple SD Gothic Neo", system-ui, sans-serif;
+  font-family: var(--f-body);
   font-weight: 700;
   user-select: none;
   -webkit-user-select: none;
@@ -39,10 +62,12 @@ body {
 }
 
 .sticker {
-  background: #fff;
-  border-radius: 16px;
-  padding: 9px 14px;
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.18);
+  background: var(--glass-solid);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-radius: var(--r);
+  padding: 10px 15px;
+  box-shadow: var(--edge), var(--lift);
 }
 
 /* ── 오프닝 화면 ───────────────────────────────────────────── */
@@ -71,25 +96,34 @@ body {
 }
 
 .worktitle {
-  font-family: "scatterplot-vf", sans-serif;
+  font-family: var(--f-title);
   font-weight: 300;
   font-style: italic;
   font-variation-settings: "RAND" 180;
   font-size: var(--titlesize);
+  /* 점을 흩뿌리는 서체라 밝은 배경에서 형태가 풀린다 — 검정 획으로 붙잡는다.
+     계절색 순환(titleseasons)은 뺐다 (해민 2026-08-11): 색이 계속 바뀌면 글자 형태를
+     읽는 데 쓸 대비가 색 변화에 먹힌다. 흰 글자 + 검정 획 하나로 고정. */
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
+  text-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
   line-height: 0.95;
   white-space: nowrap;
   color: #fff;
-  text-shadow: 0 5px 0 var(--accent), 0 12px 22px rgba(0, 0, 0, 0.16);
+  /* 하이라이트 선이 네 계절 키컬러를 계속 돈다 — 고르기 전부터 "여기엔 계절이 넷"이
+     화면에서 말해진다. text-shadow는 색이 보간되므로 네 지점만 찍으면 부드럽게 돈다. */
 }
 
+
 .worksub {
+  font-family: var(--f-display);
+  line-height: 1.5;
   font-size: 15px;
   letter-spacing: 0.16em;
+  /* 박스 없이 글자만 (해민 2026-08-11). 배경 그라데이션 위에 바로 앉으므로 흰 헤일로로만 띄운다 */
   color: var(--ink);
-  background: #fff;
-  border-radius: 14px;
-  padding: 6px 16px;
-  box-shadow: 0 4px 0 var(--accent);
+  padding: 2px 0;
+  text-shadow: 0 0 10px #fff, 0 0 3px #fff;
 }
 
 .desc {
@@ -97,39 +131,49 @@ body {
   line-height: 1.75;
   word-break: keep-all;
   padding: 14px 18px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.86);
-  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.12);
+  border-radius: var(--r);
+  background: var(--glass-solid);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: var(--edge), var(--lift);
 }
 
 .teampick {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 16px;
   width: 100%;
-  max-width: 340px;
+  max-width: 332px;
+  justify-items: center;
 }
 
 .teambtn {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   border: none;
   font: inherit;
   cursor: pointer;
-  padding: 16px 8px 13px;
-  border-radius: 22px;
-  background: #fff;
-  color: var(--c);
-  /* "테두리의 볼륨" — 버튼도 조형물이다 */
-  box-shadow: 0 6px 0 var(--c), 0 12px 22px rgba(0, 0, 0, 0.14);
+  /* 원형 버튼 (해민 2026-08-11). 정원이라 인원 줄이 붙어도 상자가 안 흔들린다 —
+     내용이 늘면 상자가 커지는 게 아니라 안에서 가운데 정렬로 흡수된다. */
+  justify-content: center;
+  aspect-ratio: 1;
+  /* 원 안쪽 여백 (해민 2026-08-11) — 글자가 테두리에 붙지 않게 */
+  padding: 24px;
+  border-radius: 50%;
+  background: var(--c);
+  background: color-mix(in srgb, var(--c) 66%, transparent);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  color: var(--onc);
+  box-shadow: var(--edge), var(--lift);
   transition: transform 0.09s, box-shadow 0.09s;
 }
 
 .teambtn:active {
   transform: translateY(4px);
-  box-shadow: 0 2px 0 var(--c), 0 6px 12px rgba(0, 0, 0, 0.14);
+  box-shadow: var(--edge), 0 4px 10px rgba(0, 0, 0, 0.16);
 }
 
 .teambtn:disabled {
@@ -137,25 +181,55 @@ body {
 }
 
 .teamko {
-  font-size: 27px;
-  letter-spacing: 0.08em;
+  font-family: var(--f-display);
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  /* 'team'은 같은 줄이 아니라 계절 이름 위에 얹는다 (해민 2026-08-11) */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* 여름물빛체는 글자가 em 박스 위로 삐져나온다(「름」의 ㄹ이 team에 닿았다) —
+     줄간격이 아니라 실제 간격으로 벌려야 한다 (해민 2026-08-11 실측 제보) */
+  gap: 9px;
+}
+
+.teamko b {
+  white-space: nowrap;
+  font-weight: inherit;
+}
+
+/* 계절 이름을 꾸미는 말이라 얌전한 기본 서체로, 한 단 작게 */
+.teamko i {
+  font-family: var(--f-body);
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.16em;
+  opacity: 0.6;
 }
 
 .teamn {
   font-size: 11px;
+  /* 0명이어도 이 줄은 남는다 — 높이가 고정이라야 버튼이 안 흔들린다 */
+  line-height: 1.5;
+  min-height: 1.5em;
   letter-spacing: 0.05em;
-  color: var(--ink);
-  opacity: 0.5;
+  color: var(--onc);
+  opacity: 0.62;
 }
 
 .soundnote {
   font-size: 12px;
   line-height: 1.6;
   word-break: keep-all;
-  color: #6d2593;
-  padding: 9px 14px;
-  border-radius: 14px;
-  background: rgba(255, 232, 58, 0.72);
+  color: var(--ink);
+  padding: 10px 15px;
+  border-radius: var(--r);
+  background: var(--glass-solid);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: var(--edge), var(--lift);
 }
 
 .connnote {
@@ -174,51 +248,9 @@ body {
   touch-action: none;
 }
 
-/* live guide line following the finger x */
-.guide {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: #fff;
-  box-shadow: 0 0 14px var(--accent), 0 0 3px #fff;
-  opacity: 0;
-  transition: opacity 0.1s;
-  pointer-events: none;
-}
 
-.xread {
-  position: absolute;
-  top: calc(84px + env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 13px;
-  letter-spacing: 0.1em;
-  color: #fff;
-  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
-  opacity: 0;
-  transition: opacity 0.1s;
-  pointer-events: none;
-}
 
-/* force meter — candy bar */
-.meter {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 12px;
-  background: rgba(255, 255, 255, 0.35);
-}
 
-.meter i {
-  display: block;
-  height: 100%;
-  width: 0%;
-  background: linear-gradient(90deg, var(--accent), #fff);
-  box-shadow: 0 0 12px var(--accent);
-  transition: width 0.05s linear;
-}
 
 .hud {
   position: absolute;
@@ -227,24 +259,7 @@ body {
   pointer-events: none;
 }
 
-.timebar {
-  position: absolute;
-  top: env(safe-area-inset-top, 0px);
-  left: 0;
-  right: 0;
-  height: 7px;
-  background: rgba(255, 255, 255, 0.4);
-  z-index: 4;
-}
 
-.timebarfill {
-  height: 100%;
-  width: 100%;
-  background: linear-gradient(90deg, var(--accent), #fff);
-  box-shadow: 0 0 10px var(--accent);
-  border-radius: 0 4px 4px 0;
-  transition: width 0.12s linear;
-}
 
 .topbar {
   position: absolute;
@@ -257,12 +272,13 @@ body {
 }
 
 .badge {
+  font-family: var(--f-display);
+  line-height: 1.35;
   display: flex;
   align-items: center;
   gap: 9px;
   font-size: 19px;
   letter-spacing: 0.08em;
-  box-shadow: 0 4px 0 var(--accent);
 }
 
 .dot {
@@ -270,7 +286,8 @@ body {
   height: 14px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 10px var(--accent);
+  /* 겨울 키컬러가 흰색이라 흰 카드 위에서 점이 사라진다 — 중립 링으로 형태를 붙잡는다 */
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.22), 0 0 10px var(--accent);
 }
 
 .status {
@@ -278,9 +295,100 @@ body {
   letter-spacing: 0.08em;
 }
 
-.status.round {
-  color: #7a2ea0;
+/* 라운드 칩이 있던 자리 — 남은 시간 대신 사이니지와 이어져 있는지를 띄운다 */
+.status.link {
   white-space: nowrap;
+  color: #8a8a8a;
+}
+
+.status.link.on {
+  color: var(--onc);
+  background: var(--accent);
+  box-shadow: var(--lift);
+}
+
+/* 에코가 안 왔을 때. 성공을 위조하는 대신 이걸 띄운다 */
+.missnote {
+  position: absolute;
+  left: 50%;
+  top: calc(150px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  color: #d0342c;
+  background: var(--glass-solid);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: var(--edge), var(--lift);
+  animation: missin 0.18s ease-out;
+}
+
+@keyframes missin {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+}
+
+/* ── 사이니지 좌표 스트립 ────────────────────────────────────
+   스트립의 가로가 곧 저 화면의 가로다. 내가 만진 자리의 비율이 공이 떨어질 자리라
+   "저게 내 거다"가 설명 없이 성립한다 — 지운 가이드선이 하던 일의 승계. */
+.signstrip {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  top: calc(112px + env(safe-area-inset-top, 0px));
+  height: 16px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.42);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.8);
+  pointer-events: none;
+}
+
+.signcap {
+  position: absolute;
+  left: 2px;
+  bottom: calc(100% + 5px);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  /* 흰 글자로 두면 겨울(흰 배경)에서 사라지고 봄(형광 녹색)에서도 뭉갠다 */
+  color: var(--ink);
+  opacity: 0.5;
+}
+
+.signmark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  background: var(--accent);
+  /* 흰 링이면 겨울에 표식이 통째로 사라진다 */
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25), 0 0 14px var(--accent);
+  opacity: 0.4;
+  transition: opacity 0.12s, transform 0.12s;
+}
+
+.signmark.live {
+  opacity: 1;
+  transform: scale(1.25);
+}
+
+.signmark.sent {
+  opacity: 1;
+  animation: markshot 0.42s ease-out;
+}
+
+@keyframes markshot {
+  0% {
+    transform: scale(1.5);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .mutebtn {
@@ -290,13 +398,14 @@ body {
   border: none;
   font: inherit;
   font-size: 15px;
-  padding: 7px 10px;
+  padding: 8px 11px;
   cursor: pointer;
   pointer-events: auto;
 }
 
 /* 계절 관련 명언 */
 .quote {
+  font-family: var(--f-display);
   position: absolute;
   top: calc(66px + env(safe-area-inset-top));
   left: 14px;
@@ -305,109 +414,161 @@ body {
   line-height: 1.45;
   letter-spacing: 0.02em;
   word-break: keep-all;
-  color: #fff;
-  text-shadow: 0 3px 0 var(--accent), 0 6px 14px rgba(0, 0, 0, 0.2);
+  /* 명언이 앉는 자리가 곧 배경 그라데이션의 최상단(=키컬러)이라, 그 위에서 읽히는
+     글자색이 정확히 --onc다. 흰 글자 + accent 그림자는 겨울에서 흰 위에 흰이 됐다. */
+  color: var(--onc);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
 }
 
-/* 팀 점수판 */
-.scoreboard {
-  position: absolute;
-  top: calc(132px + env(safe-area-inset-top));
-  left: 14px;
-  width: min(56vw, 230px);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 10px 12px;
-  border-radius: 18px;
-  background: rgba(255, 255, 255, 0.82);
-  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.12);
-}
 
-.scorerow {
-  display: grid;
-  grid-template-columns: 34px 1fr 26px;
-  align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
-  opacity: 0.62;
-}
 
-.scorerow.me {
-  opacity: 1;
-  font-size: 14.5px;
-}
 
-.scoreko {
-  color: var(--c);
-  letter-spacing: 0.04em;
-}
 
-.scorebar {
-  display: block;
-  height: 9px;
-  border-radius: 5px;
-  background: rgba(0, 0, 0, 0.08);
-  overflow: hidden;
-}
 
-.scorebar i {
-  display: block;
-  height: 100%;
-  width: 0%;
-  background: var(--c);
-  border-radius: 5px;
-  transition: width 0.25s ease-out;
-}
 
-.scoren {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-/* 조리의 단계 — 밥 → 고기 → 야채 → 소스 */
-.stages {
-  position: absolute;
-  left: 50%;
-  bottom: calc(66px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.stagechip {
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  padding: 6px 11px;
-  border-radius: 13px;
-  background: rgba(255, 255, 255, 0.62);
-  color: var(--ink);
-  opacity: 0.5;
-  transition: transform 0.2s, opacity 0.2s;
-}
-
-.stagechip.done {
-  opacity: 0.78;
-}
-
-.stagechip.on {
-  opacity: 1;
-  color: #fff;
-  background: var(--accent);
-  transform: scale(1.16);
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.18);
-}
 
 .hint {
   position: absolute;
   left: 50%;
-  bottom: calc(26px + env(safe-area-inset-bottom));
+  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
-  font-size: 12.5px;
-  letter-spacing: 0.04em;
+  /* 준혁 08-11: "설명 텍스트가 더욱 팝하게 플로팅하고. 더. 크게" */
+  font-size: 16px;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   color: var(--ink);
+  padding: 11px 18px;
+  border-radius: var(--r);
+  animation: bob 3.4s ease-in-out infinite;
+}
+
+/* 위아래로 뜨는 결. transform이 아니라 위치를 흔든다 — 칩의 :active transform과 안 겹치게.
+   힌트는 bottom 기준 absolute라 margin-bottom으로, 칩은 flex 항목이라 relative + top으로
+   민다 (칩은 transform에 기울기를 이미 쓰고 있어 애니메이션이 그걸 덮으면 안 된다). */
+@keyframes bob {
+  0%,
+  100% {
+    margin-bottom: 0;
+  }
+  50% {
+    margin-bottom: 7px;
+  }
+}
+
+@keyframes chipbob {
+  0%,
+  100% {
+    top: 0;
+  }
+  50% {
+    top: -6px;
+  }
+}
+
+/* ── 문장 칩 — 공 발사 영역 안에 떠 있다 ────────────────────
+   해민 2026-08-11 정정: 하단 고정 바가 아니라 던지는 영역 위에 기울어져 뜬다.
+   컨테이너는 pointer-events: none이 필수 — 이게 auto면 칩 사이 빈 자리를 눌러도
+   공이 안 나가고, 발사 영역 위에 투명한 뚜껑을 덮은 꼴이 된다. 칩만 auto로 되살린다. */
+.sentfloat {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* 상단 HUD(뱃지·명언·좌표 스트립) 아래에서 시작해 힌트 위에서 끝난다 */
+  top: calc(180px + env(safe-area-inset-top, 0px));
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  align-items: center;
+  padding: 0 14px;
+  pointer-events: none;
+}
+
+/* 흰 배경 + 키컬러 글자였는데 새 팔레트에선 그 조합이 안 읽힌다(봄 형광 녹색 대비 1.4:1,
+   겨울은 흰 글자·흰 배경이라 아예 백지였다). 채움을 키컬러로 뒤집고 글자색은 휘도로 고른다. */
+.sentchip {
+  position: relative;
+  pointer-events: auto;
+  border: none;
+  font: inherit;
+  font-family: var(--f-display);
+  line-height: 1.35;
+  font-size: 16px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  padding: 12px 16px;
+  border-radius: var(--r);
+  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 66%, transparent);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  color: var(--onc);
+  box-shadow: var(--edge), var(--lift);
+  transition: box-shadow 0.09s, opacity 0.18s;
+  /* 기울기 + 좌우 어긋남은 칩마다 다르다 (아래 nth-child). 뜨는 결은 top을 흔들어
+     만든다 — transform을 애니메이션에 쓰면 여기 기울기가 매 프레임 덮어써진다. */
+  transform: rotate(var(--tilt, 0deg));
+  align-self: var(--side, center);
+  animation: chipbob 3.1s ease-in-out infinite;
+}
+
+.sentchip:nth-child(1) {
+  --tilt: -6deg;
+  --side: flex-start;
+}
+.sentchip:nth-child(2) {
+  --tilt: 5deg;
+  --side: flex-end;
+  animation-delay: -0.6s;
+}
+.sentchip:nth-child(3) {
+  --tilt: -3deg;
+  --side: center;
+  animation-delay: -1.2s;
+}
+.sentchip:nth-child(4) {
+  --tilt: 7deg;
+  --side: flex-start;
+  animation-delay: -1.8s;
+}
+.sentchip:nth-child(5) {
+  --tilt: -5deg;
+  --side: flex-end;
+  animation-delay: -2.4s;
+}
+
+.sentchip:active {
+  box-shadow: var(--edge), 0 4px 10px rgba(0, 0, 0, 0.16);
+}
+
+.sentchip:disabled {
+  opacity: 0.4;
+}
+
+/* 방금 눌렀다 (로컬 신호) */
+.sentchip.sent,
+.sentchip.sent:disabled {
+  opacity: 1;
+  box-shadow: inset 0 0 0 2px #fff, 0 0 0 3px rgba(255, 255, 255, 0.75), var(--lift), 0 0 26px var(--accent);
+}
+
+/* 지금 사이니지에 실제로 떠 있다 (엔진 에코) — 로컬 신호와 다른 표시여야 구분이 선다 */
+.sentchip.onair,
+.sentchip.onair:disabled {
+  opacity: 1;
+  animation: chipbob 3.1s ease-in-out infinite, onair 1s ease-in-out infinite;
+}
+
+@keyframes onair {
+  0%,
+  100% {
+    box-shadow: var(--edge), var(--lift), 0 0 0 0 var(--accent);
+  }
+  50% {
+    box-shadow: var(--edge), var(--lift), 0 0 0 8px rgba(255, 255, 255, 0.42);
+  }
 }
 
 /* launch — the drop flying off to the signage */
@@ -468,6 +629,49 @@ body {
   }
 }
 
+/* 문장이 공처럼 날아간다 — 칩 하나가 통째로 떨어져 나가 사이니지 쪽으로 수렴한다.
+   폭을 모르니 중앙 정렬을 transform 안에서 처리한다 (translate(-50%,-50%)를 키프레임이 이어받음) */
+.launchword {
+  position: absolute;
+  white-space: nowrap;
+  font-size: 15px;
+  letter-spacing: 0.01em;
+  padding: 9px 14px;
+  border-radius: var(--r);
+  color: #fff;
+  background: var(--c);
+  box-shadow: 0 0 18px var(--c), 0 6px 18px rgba(0, 0, 0, 0.18);
+  animation: wordfly 0.9s linear forwards; /* per-keyframe easing below */
+}
+
+@keyframes wordfly {
+  /* 공(launchfly)과 같은 리듬 — 살짝 눌렸다가 가속해 멀어진다.
+     다만 칩은 화면 맨 아래에서 뜨느라 공보다 두 배 먼 거리를 가므로, 두 구간짜리
+     가속만 두면 앞 2/3가 제자리걸음이 된다. 중간점을 박아 이동을 고르게 편다. */
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+    animation-timing-function: ease-out;
+  }
+  12% {
+    transform: translate(-50%, calc(-50% + 8px)) scale(1.12);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.7, 0.62);
+  }
+  58% {
+    transform: translate(calc(-50% + var(--dx) * 0.4), calc(-50% + var(--dy) * 0.45)) scale(0.66);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.85, 0.5);
+  }
+  /* 글자는 끝까지 읽혀야 하므로 공보다 늦게, 덜 사라진다 */
+  90% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.24);
+    opacity: 0;
+  }
+}
+
 /* the receiving beat at the top edge, timed to the ball's arrival */
 .launcharrive {
   position: absolute;
@@ -493,7 +697,175 @@ body {
   }
 }
 
-/* ── 결과 화면 ─────────────────────────────────────────────── */
+/* ── 결과 화면 ─────────────────────────────────────────────
+   사진이 액자 안이 아니라 화면 전체를 채운다 (해민 2026-08-11). 순위 목록은 뺐고
+   위에 승리 한 줄, 아래에 배경화면 저장·공유만 남는다. */
+.resultfull {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.resultshot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* 잘리지 않게 온전히 — 남는 위아래는 부모가 사진 가장자리 색으로 채운다 */
+  object-fit: contain;
+  animation: shotin 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+
+/* 사진과 채움색 사이의 미세한 단차를 준혁 도형 띠로 덮는다 (해민 2026-08-11).
+   경계를 지우는 게 아니라 경계에 조형을 두는 것 — 플레이 화면 테두리와 같은 언어다. */
+/* 사진이 contain이라 실제 그림은 화면 세로 가운데의 정사각 영역이다 — 띠를 그
+   경계에 맞춰 놓기 위해 같은 비율(폭=1:1)의 상자를 하나 두고 그 위아래에 건다 */
+.shotband {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+.shotframe {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 46px;
+  background-image: var(--strip);
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.18));
+  background-repeat: repeat-x;
+  background-size: auto 100%;
+  pointer-events: none;
+}
+
+.shotframe.top {
+  top: 0;
+  transform: translateY(-52%);
+}
+
+.shotframe.bottom {
+  bottom: 0;
+  transform: translateY(48%) scaleY(-1);
+}
+
+@keyframes shotin {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.resulthead {
+  position: absolute;
+  top: calc(34px + env(safe-area-inset-top, 0px));
+  left: 18px;
+  right: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* 승리 줄과 요리 설명 사이를 벌린다 (해민 2026-08-11) */
+  gap: 18px;
+  text-align: center;
+}
+
+.winline {
+  font-family: var(--f-display);
+  font-size: 40px;
+  /* 여름물빛체는 글자 높이가 커서 기본 줄간격이면 아랫줄과 겹친다 (실측) */
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  /* 박스 없이 흰 글씨 (해민 2026-08-11). 사진 위에 바로 앉으므로 그림자로만 띄운다 */
+  color: #fff;
+  text-shadow: 0 3px 14px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.winlead {
+  font-family: var(--f-body);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  color: #fff;
+  opacity: 0.9;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+.winline b {
+  /* 계절 이름도 같은 흰색이다 (해민: 전부 흰 글씨). 획만 한 겹 둘러 한 단 세게 */
+  -webkit-text-stroke: 1.2px rgba(0, 0, 0, 0.5);
+  paint-order: stroke fill;
+}
+
+.winsub {
+  /* 요리 이름은 설명적 텍스트라 얌전한 기본 서체 (해민 2026-08-11) */
+  font-family: var(--f-body);
+  font-size: 16px;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  word-break: keep-all;
+  color: #fff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.resultactions {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.actbtn {
+  flex: 1;
+  border: none;
+  font: inherit;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  padding: 15px 10px;
+  border-radius: var(--r);
+  color: var(--ink);
+  background: var(--glass-solid);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: var(--edge), var(--lift);
+  transition: box-shadow 0.09s, opacity 0.18s;
+}
+
+.actbtn:active {
+  box-shadow: var(--edge), 0 4px 10px rgba(0, 0, 0, 0.16);
+}
+
+.againbtn {
+  position: absolute;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  border: none;
+  background: none;
+  font: inherit;
+  font-family: var(--f-body);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  pointer-events: auto;
+  padding: 8px 14px;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  opacity: 0.9;
+}
+
+.actbtn:disabled {
+  opacity: 0.55;
+}
+
 .resultcard {
   position: absolute;
   left: 0;
@@ -506,69 +878,6 @@ body {
   gap: 12px;
   padding: 0 20px;
   pointer-events: none;
-}
-
-.dishname {
-  font-size: 19px;
-  line-height: 1.45;
-  text-align: center;
-  word-break: keep-all;
-  padding: 11px 20px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 6px 0 var(--accent);
-}
-
-.ranklist {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  width: 100%;
-  max-width: 320px;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.rankrow {
-  display: grid;
-  grid-template-columns: 42px 1fr auto;
-  align-items: center;
-  gap: 10px;
-  font-size: 15px;
-  padding: 10px 14px;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 4px 0 var(--c);
-}
-
-.rankrow.me {
-  /* 내 계절만 색이 채워진다 — 목록에서 내 줄을 먼저 찾게 */
-  background: var(--c);
-  color: #fff;
-}
-
-.rankn {
-  letter-spacing: 0.04em;
-  color: var(--c);
-}
-
-.rankrow.me .rankn {
-  color: #fff;
-}
-
-.rankko {
-  letter-spacing: 0.06em;
-}
-
-.rankscore {
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  opacity: 0.55;
-}
-
-.rankrow.me .rankscore {
-  opacity: 0.85;
 }
 
 .resultcard .next {

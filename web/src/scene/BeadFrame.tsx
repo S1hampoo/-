@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
-import { Instance, Instances } from '@react-three/drei';
+import { Instance, Instances, useTexture } from '@react-three/drei';
 import { useUiStore } from '../store';
 import { season } from '../seasons';
 
@@ -8,15 +8,22 @@ interface Bead {
   x: number;
   y: number;
   s: number;
-  color: string;
+  shape: number;
 }
 
-// volumetric border — "테두리의 볼륨" guideline: the frame is sculptural, not a line
+const SHAPES = ['sphere', 'star', 'coil'] as const;
+
+// volumetric border — "테두리의 볼륨" guideline: the frame is sculptural, not a line.
+// 구슬은 절차적 크롬 구체였는데 준혁 「볼」 에셋으로 교체했다 (해민 2026-08-11).
+// 판은 XY평면에 놓이고 카메라가 -Z를 보므로 빌보딩 없이 그대로 정면이다. 형태마다
+// Instances를 하나씩 써서 테두리 200여 개가 드로우콜 셋으로 끝난다 — 스프라이트를
+// 하나씩 놓으면 개당 드로우콜이라 광장 폰에서 프레임이 깎인다.
 export function BeadFrame() {
   const width = useThree((s) => s.viewport.width);
   const height = useThree((s) => s.viewport.height);
   const team = useUiStore((s) => s.team);
-  const tints = season(team).toys;
+  const asset = season(team).asset;
+  const maps = useTexture(SHAPES.map((sh) => `/balls/${asset}_${sh}.png`));
 
   const beads = useMemo<Bead[]>(() => {
     const inset = 0.3;
@@ -42,27 +49,30 @@ export function BeadFrame() {
         x = -w / 2;
         y = -h / 2 + (d - 2 * w - h);
       }
-      out.push({
-        x,
-        y,
-        s: i % 2 === 0 ? 0.17 : 0.1,
-        color: tints[i % tints.length],
-      });
+      // 판은 1×1이라 예전 구(반지름 s, 지름 2s)와 같아 보이려면 두 배로 잡는다
+      out.push({ x, y, s: (i % 2 === 0 ? 0.17 : 0.1) * 2, shape: i % SHAPES.length });
     }
     // bigger corner ornaments
-    for (const [cx, cy] of [[-1, 1], [1, 1], [1, -1], [-1, -1]] as const) {
-      out.push({ x: (cx * w) / 2, y: (cy * h) / 2, s: 0.27, color: tints[0] });
+    for (const [ci, [cx, cy]] of ([[-1, 1], [1, 1], [1, -1], [-1, -1]] as const).entries()) {
+      out.push({ x: (cx * w) / 2, y: (cy * h) / 2, s: 0.27 * 2, shape: ci % SHAPES.length });
     }
     return out;
-  }, [width, height, tints]);
+  }, [width, height]);
 
   return (
-    <Instances limit={220} frustumCulled={false}>
-      <sphereGeometry args={[1, 24, 24]} />
-      <meshPhysicalMaterial metalness={1} roughness={0.08} envMapIntensity={1.4} />
-      {beads.map((b, i) => (
-        <Instance key={i} position={[b.x, b.y, 0]} scale={b.s} color={b.color} />
-      ))}
-    </Instances>
+    <>
+      {SHAPES.map((sh, si) => {
+        const mine = beads.filter((b) => b.shape === si);
+        return (
+          <Instances key={`${asset}-${sh}`} limit={Math.max(1, mine.length)} frustumCulled={false}>
+            <planeGeometry args={[1, 1]} />
+            <meshBasicMaterial map={maps[si]} transparent depthWrite={false} toneMapped={false} />
+            {mine.map((b, i) => (
+              <Instance key={i} position={[b.x, b.y, 0]} scale={b.s} />
+            ))}
+          </Instances>
+        );
+      })}
+    </>
   );
 }

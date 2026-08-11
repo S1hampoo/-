@@ -1,0 +1,43 @@
+// 음식 사진 36장의 위·아래 가장자리 색. 사진이 1:1이라 세로 화면에 그대로 채우면
+// 그릇이 잘린다 — contain으로 온전히 보여주고 남는 여백을 이 색으로 잇는다.
+// 배경이 균일한 단색이라 생성 모델로 확장(outpaint)할 일이 아니라 재면 되는 값이다:
+// 각 장의 가장자리 픽셀 중앙값이고, 산포 중앙값 σ=12.8로 이어 붙여도 경계가 안 보인다.
+// (fall-7만 σ=75.6로 아래쪽이 어두워 티가 날 수 있다 — 실물 확인 필요)
+export const FOOD_BG: Record<string, readonly [string, string]> = {
+  'fall-1': ['#ED4620', '#D22910'],
+  'fall-2': ['#F45B32', '#DE3E23'],
+  'fall-3': ['#F25B36', '#ED4C2B'],
+  'fall-4': ['#F05430', '#E84427'],
+  'fall-5': ['#E94924', '#D63316'],
+  'fall-6': ['#EF522A', '#D83419'],
+  'fall-7': ['#C92809', '#3A0A05'],
+  'fall-8': ['#FB5730', '#ED4623'],
+  'fall-9': ['#E23613', '#DC320F'],
+  'spring-1': ['#CEFC2F', '#BBF119'],
+  'spring-2': ['#D0FD24', '#ABE305'],
+  'spring-3': ['#C7FA00', '#BFF302'],
+  'spring-4': ['#D3F72A', '#C4EB11'],
+  'spring-5': ['#CEFC2C', '#BCEF06'],
+  'spring-6': ['#C5F803', '#BBF001'],
+  'spring-7': ['#BDEF00', '#9FDB01'],
+  'spring-8': ['#D4FD02', '#CDF502'],
+  'spring-9': ['#C5EA2C', '#BAE316'],
+  'summer-1': ['#45BAE8', '#1D99DA'],
+  'summer-2': ['#32B3E8', '#109EE0'],
+  'summer-3': ['#02A4E5', '#02A4E5'],
+  'summer-4': ['#189FE1', '#20A8E5'],
+  'summer-5': ['#3EBAEB', '#2BA8E4'],
+  'summer-6': ['#37B8EF', '#0294DE'],
+  'summer-7': ['#0395E0', '#03A9E6'],
+  'summer-8': ['#46BBEB', '#38B1E7'],
+  'summer-9': ['#20A7E1', '#04A8E1'],
+  'winter-1': ['#EA4EA3', '#E24498'],
+  'winter-2': ['#DC5192', '#E55FA1'],
+  'winter-3': ['#EE64B1', '#CC2C72'],
+  'winter-4': ['#EF5DA6', '#E44691'],
+  'winter-5': ['#E65598', '#E55A9C'],
+  'winter-6': ['#EB55AD', '#BC2572'],
+  'winter-7': ['#AE2A58', '#D54F85'],
+  'winter-8': ['#EC46AC', '#E640A4'],
+  'winter-9': ['#D94394', '#E0459B'],
+};

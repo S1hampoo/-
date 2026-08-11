@@ -1,5 +1,5 @@
 import { useUiStore } from '../store';
-import { SEASONS, type SeasonId } from '../seasons';
+import { SEASONS, inkOn, type SeasonId } from '../seasons';
 import { sendJoin } from '../net/socket';
 import { unlockAudio } from '../audio/sound';
 
@@ -18,10 +18,12 @@ export function Opening() {
   return (
     <div className="opening">
       <div className="openhead">
+        {/* 작품명 (해민 2026-08-11 확정) — 프로토타입 시절 "drop", 08-05의 "touch everywhere"를
+            차례로 대체한다. season의 이중 의미(계절/간하다)가 한글 부제와 그대로 겹친다. */}
         <div className="worktitle">
-          touch
+          SEASONING
           <br />
-          everywhere!
+          the Season!
         </div>
         <div className="worksub">계절을 요리하다</div>
       </div>
@@ -39,12 +41,22 @@ export function Opening() {
           <button
             key={s.id}
             className="teambtn"
-            style={{ '--c': s.color } as React.CSSProperties}
+            // 흰 버튼 + 키컬러 글자였는데 겨울(#FFFFFF)에서 글자가 사라졌다. 칩과 같은
+            // 처방 — 키컬러로 채우고 글자색은 휘도로 고른다. 버튼 색이 곧 내 공 색이라
+            // 고르는 순간 "저 색이 내 것"이 미리 붙는 부수 효과도 있다.
+            style={{ '--c': s.color, '--onc': inkOn(s.color) } as React.CSSProperties}
             disabled={conn !== 'ready'}
             onPointerDown={() => pick(s.id)}
           >
-            <span className="teamko">{s.ko}</span>
-            <span className="teamn">{players[s.id] > 0 ? `${players[s.id]}명` : '비어 있음'}</span>
+            <span className="teamko">
+              <i>team</i>
+              {/* 계절 이름을 요소로 감싼다 — 텍스트 노드로 두면 flex column에서
+                  한글이 글자 단위로 줄바꿈돼 「여름」이 여/름으로 쪼개진다 */}
+              <b>{s.ko}</b>
+            </span>
+            {/* 인원 줄은 0명이어도 자리를 비워둔다 — 조건부로 넣고 빼면 사람이 들어올 때마다
+                버튼 높이가 튀어서 네 개가 서로 다른 크기로 흔들린다 (해민 2026-08-11) */}
+            <span className="teamn">{players[s.id] > 0 ? `${players[s.id]}명` : '\u00a0'}</span>
           </button>
         ))}
       </div>

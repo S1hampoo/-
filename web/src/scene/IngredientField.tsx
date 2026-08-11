@@ -1,55 +1,54 @@
 import { useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { RoundedBox } from '@react-three/drei';
-import type { Group } from 'three';
+import { useTexture } from '@react-three/drei';
+import type { Group, Sprite } from 'three';
 import { useUiStore } from '../store';
 import { season } from '../seasons';
 
-// 조리의 단계 = 재료의 종류. 인덱스가 store.stage와 같은 순서다 (밥·고기·야채·소스)
-type Kind = 'rice' | 'meat' | 'veg' | 'sauce';
-const KINDS: readonly Kind[] = ['rice', 'meat', 'veg', 'sauce'];
+// 준혁 「볼」 시트를 12타일로 자른 것 중 내 계절 색 세 형태 (2026-08-11).
+// 이전에는 구·둥근상자·토러스·캡슐을 절차적으로 그려 조리 단계(밥·고기·야채·소스)를
+// 표현했는데, 그 단계 표시가 08-11 회의로 빠졌고 입체 요소도 엔진 실사용 에셋으로
+// 바뀌었다 — 광장 화면과 폰이 같은 물건을 띄우는 게 이 교체의 값이다.
+const SHAPES = ['sphere', 'star', 'coil'] as const;
 
 interface Toy {
-  kind: Kind;
+  shape: number;
   x: number;
   y: number;
   z: number;
   s: number;
-  color: string;
   speed: number;
   phase: number;
   spin: number;
 }
 
-// 유휴 재료 산포 — "플레이가 유도되는 디자인" 가이드라인. 지금 조리 중인 단계의 재료가
-// 크게·많이 뜨므로, 화면만 봐도 지금 무엇을 쌓고 있는지 읽힌다 (피드백 1-1 "직관성 부족").
 export function IngredientField() {
   const width = useThree((s) => s.viewport.width);
   const height = useThree((s) => s.viewport.height);
   const team = useUiStore((s) => s.team);
-  const stage = useUiStore((s) => s.stage);
   const group = useRef<Group>(null!);
 
-  const toys = useMemo<Toy[]>(() => {
-    const palette = season(team).toys;
-    const active = KINDS[Math.min(stage, KINDS.length - 1)];
-    return Array.from({ length: 13 }, (_, i) => {
-      // 3분의 2는 현재 단계 재료, 나머지는 이미 쌓인 재료들이 섞여 떠 있다
-      const kind = i % 3 === 2 ? KINDS[i % KINDS.length] : active;
-      const emphasis = kind === active ? 1.35 : 0.8;
-      return {
-        kind,
+  const asset = season(team).asset;
+  // 자기 계절 세 장만 받는다 (장당 ~100KB). 열두 장을 다 받으면 광장 셀룰러에서 낭비다.
+  const maps = useTexture(SHAPES.map((sh) => `/balls/${asset}_${sh}.png`));
+
+  const toys = useMemo<Toy[]>(
+    () =>
+      Array.from({ length: 16 }, (_, i) => ({
+        shape: i % SHAPES.length,
         x: (Math.random() - 0.5) * (width - 1.2),
         y: (Math.random() * 0.55 - 0.38) * height,
         z: -0.6 - Math.random() * 1.2,
-        s: (0.5 + Math.random() * 0.6) * emphasis,
-        color: palette[i % palette.length],
+        // 스프라이트는 평면 전체가 1유닛이라 예전 절차적 지오메트리(반지름 0.15)와 같은
+        // 수를 주면 화면을 덮는다. 실측으로 0.55~1.25는 CSS 60~125px였고, 그 크기면
+        // 장식이 아니라 주인공이 된다.
+        s: 0.28 + Math.random() * 0.34,
         speed: 0.5 + Math.random(),
         phase: Math.random() * Math.PI * 2,
         spin: (Math.random() - 0.5) * 0.8,
-      };
-    });
-  }, [width, height, team, stage]);
+      })),
+    [width, height, asset],
+  );
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
@@ -57,53 +56,20 @@ export function IngredientField() {
       const toy = toys[i];
       if (!toy) return;
       child.position.y = toy.y + Math.sin(t * toy.speed + toy.phase) * 0.22;
-      child.rotation.x += toy.spin * delta;
-      child.rotation.y += toy.spin * 0.8 * delta;
+      // 스프라이트는 카메라를 향해 고정이라 x·y 회전이 안 먹는다. 머티리얼의 2D 회전을 돌린다
+      // (머티리얼은 스프라이트마다 따로 만들어져야 한다 — 공유하면 열세 개가 한 몸으로 돈다).
+      const mat = (child as Sprite).material;
+      if (mat) mat.rotation += toy.spin * delta;
     });
   });
 
   return (
     <group ref={group}>
-      {toys.map((toy, i) => {
-        const mat = (
-          <meshPhysicalMaterial
-            color={toy.color}
-            roughness={toy.kind === 'sauce' ? 0.08 : 0.28}
-            clearcoat={1}
-            clearcoatRoughness={0.15}
-            envMapIntensity={toy.kind === 'sauce' ? 1.3 : 0.8}
-          />
-        );
-        if (toy.kind === 'meat') {
-          return (
-            <RoundedBox key={i} args={[0.34, 0.2, 0.26]} radius={0.08} smoothness={3} position={[toy.x, toy.y, toy.z]} scale={toy.s}>
-              {mat}
-            </RoundedBox>
-          );
-        }
-        if (toy.kind === 'veg') {
-          return (
-            <mesh key={i} position={[toy.x, toy.y, toy.z]} scale={toy.s}>
-              <torusGeometry args={[0.16, 0.075, 12, 24]} />
-              {mat}
-            </mesh>
-          );
-        }
-        if (toy.kind === 'rice') {
-          return (
-            <mesh key={i} position={[toy.x, toy.y, toy.z]} scale={toy.s} rotation-z={0.5}>
-              <capsuleGeometry args={[0.07, 0.14, 6, 12]} />
-              {mat}
-            </mesh>
-          );
-        }
-        return (
-          <mesh key={i} position={[toy.x, toy.y, toy.z]} scale={toy.s}>
-            <sphereGeometry args={[0.15, 24, 24]} />
-            {mat}
-          </mesh>
-        );
-      })}
+      {toys.map((toy, i) => (
+        <sprite key={`${asset}-${i}`} position={[toy.x, toy.y, toy.z]} scale={[toy.s, toy.s, 1]}>
+          <spriteMaterial map={maps[toy.shape]} transparent depthWrite={false} />
+        </sprite>
+      ))}
     </group>
   );
 }

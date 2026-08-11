@@ -3,6 +3,7 @@ import { Scene } from './scene/Scene';
 import { Pad } from './ui/Pad';
 import { Opening } from './ui/Opening';
 import { PlayHud } from './ui/PlayHud';
+import { SentenceBar } from './ui/SentenceBar';
 import { ResultCard } from './ui/ResultCard';
 import { Launch } from './ui/Launch';
 import { useUiStore } from './store';
@@ -12,7 +13,9 @@ import { useUiStore } from './store';
 export default function App() {
   const team = useUiStore((s) => s.team);
   const phase = useUiStore((s) => s.phase);
-  const screen = !team ? 'opening' : phase;
+  const ended = useUiStore((s) => s.ended);
+  // 결과를 본 뒤로는 서버가 다음 라운드를 열어도 엔드 화면에 머문다 (자동 재참여 차단)
+  const screen = !team ? 'opening' : ended ? 'result' : phase;
 
   return (
     <div className="app">
@@ -30,6 +33,7 @@ export default function App() {
         <>
           <Pad />
           <PlayHud />
+          <SentenceBar />
           <Launch />
         </>
       )}
