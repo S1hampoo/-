@@ -11,6 +11,11 @@
      구도의 비율이 그대로 유지된다 (해민 2026-08-12). 세로가 유난히 짧은 기기에서
      화면이 넘치지 않게 높이 항으로 한 번 더 막는다 — 보통 폰에서는 폭이 먼저 걸린다. */
   --u: clamp(0.8px, min(100vw / 390, 100vh / 760), 1.3px);
+  /* 결과 화면 머리글 전용 단위 (해민 2026-08-12). 그 글자가 놓일 자리는 화면 폭이 아니라
+     정사각 사진 위에 남는 여백 (100vh - 100vw)/2 다 — --u 는 폭에서 오므로 가로로 넓은
+     기기일수록 글자는 커지고 자리는 줄어, 360·393·430 전부에서 요리 이름이 도형 띠와
+     겹쳤다 (2026-08-12 WebKit·Chromium 실측). 여백으로 한 번 더 막는다. */
+  --uh: min(var(--u), calc(((100vh - 100vw) / 2 - 26 * var(--u)) / 180));
   --accent: #fc016e;
   --ink: #1a1a1a;
   /* 설계 폭에서 14.8vw = 57.7px 이던 값. 혼자 vw를 쓰면 --u가 높이에 걸리는 기기에서
@@ -101,25 +106,50 @@ body {
   gap: calc(6 * var(--u));
 }
 
+/* 작품명은 서체 렌더가 아니라 시안 이미지 두 장이다 (해민 2026-08-12).
+   점 흩뿌림·연둣빛 획·그림자가 이미 구워져 있어 --titlesize·text-stroke·text-shadow가
+   전부 필요 없어졌다 — 폭만 정하면 된다. */
 .worktitle {
-  font-family: var(--f-title);
-  font-weight: 300;
-  font-style: italic;
-  font-variation-settings: "RAND" 180;
-  font-size: var(--titlesize);
-  /* 점을 흩뿌리는 서체라 밝은 배경에서 형태가 풀린다 — 검정 획으로 붙잡는다.
-     계절색 순환(titleseasons)은 뺐다 (해민 2026-08-11): 색이 계속 바뀌면 글자 형태를
-     읽는 데 쓸 대비가 색 변화에 먹힌다. 흰 글자 + 검정 획 하나로 고정. */
-  -webkit-text-stroke: calc(2 * var(--u)) #000;
-  paint-order: stroke fill;
-  /* 결과 화면 승리 줄과 같은 그림자로 맞춘다 (해민 2026-08-12) — 기존 0.22 한 겹은
-     밝은 배경 위에서 보이지 않았다. 가까운 겹으로 형태를 세우고 먼 겹으로 띄운다 */
-  text-shadow: 0 calc(4 * var(--u)) calc(16 * var(--u)) rgba(0, 0, 0, 0.45), 0 calc(2 * var(--u)) calc(3 * var(--u)) rgba(0, 0, 0, 0.3);
-  line-height: 0.95;
-  white-space: nowrap;
-  color: #fff;
-  /* 하이라이트 선이 네 계절 키컬러를 계속 돈다 — 고르기 전부터 "여기엔 계절이 넷"이
-     화면에서 말해진다. text-shadow는 색이 보간되므로 네 지점만 찍으면 부드럽게 돈다. */
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(4 * var(--u));
+}
+
+.titleline {
+  display: block;
+  /* 두 조각을 같은 배율로 잘랐으므로 폭 비율(1205 : 1014)이 곧 원본의 크기 관계다 */
+  height: auto;
+  /* 떠 있는 느낌은 그림자가 아니라 움직임으로 준다 — 두 줄이 서로 다른 주기로
+     엇갈려 오르내려서 한 덩어리로 굳지 않는다 (해민 2026-08-12 「플로팅」). */
+  animation: titlefloat 4.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* 폭을 컨테이너의 100%로 두면 --u 가 높이에 걸리는 기기(430×775 아이폰이 그렇다)에서
+   제목만 따로 커져 구도가 갈린다 — 서체 시절 --titlesize 가 막던 것과 같은 함정이다.
+   설계 폭 390에서 좌우 패딩 22u 를 뺀 346u 를 그대로 --u 배수로 못박는다. */
+.titleline.one {
+  width: calc(346 * var(--u));
+}
+
+.titleline.two {
+  /* 346 × (1014 / 1205) — 원본의 두 단어 크기 관계 */
+  width: calc(291 * var(--u));
+  /* 반대 위상에서 시작해 두 줄이 같이 오르내리지 않게 한다 */
+  animation-duration: 5.4s;
+  animation-delay: -2.1s;
+}
+
+@keyframes titlefloat {
+  0%,
+  100% {
+    transform: translateY(calc(-3 * var(--u))) rotate(-0.5deg);
+  }
+  50% {
+    transform: translateY(calc(3 * var(--u))) rotate(0.5deg);
+  }
 }
 
 
@@ -166,6 +196,11 @@ body {
   /* 원형 버튼 (해민 2026-08-11). 정원이라 인원 줄이 붙어도 상자가 안 흔들린다 —
      내용이 늘면 상자가 커지는 게 아니라 안에서 가운데 정렬로 흡수된다. */
   justify-content: center;
+  /* aspect-ratio 는 한 축이 확정돼야 나머지를 만든다. 폭을 auto 로 두면(.teampick 의
+     justify-items:center) 크롬은 늘어난 세로에서 폭을 뽑아 정원을 만들지만 WebKit 은
+     폭을 내용에 붙박고 비율을 버려 타원이 됐다 — 아이폰에서만 84.6×136.5 로 보이던
+     원인 (2026-08-12 두 엔진 실측). 셀 폭을 폭의 정본으로 못박는다. */
+  width: 100%;
   aspect-ratio: 1;
   /* 원 안쪽 여백 (해민 2026-08-11) — 글자가 테두리에 붙지 않게 */
   padding: calc(24 * var(--u));
@@ -646,6 +681,11 @@ body {
 .launchword {
   position: absolute;
   white-space: nowrap;
+  /* 눌린 칩이 그대로 떨어져 나가는 연출이므로 .sentchip 과 같은 서체여야 한다.
+     이 노드는 .launchlayer 에 직접 붙어 body 의 --f-body 를 물려받고 있었다 —
+     칩은 여름물빛체인데 날아가는 글자만 라운드체였다 (해민 2026-08-12 제보). */
+  font-family: var(--f-display);
+  line-height: 1.35;
   font-size: calc(15 * var(--u));
   letter-spacing: 0.01em;
   padding: calc(9 * var(--u)) calc(14 * var(--u));
@@ -774,40 +814,40 @@ body {
 
 .resulthead {
   position: absolute;
-  top: calc(calc(34 * var(--u)) + env(safe-area-inset-top, 0px));
-  left: calc(18 * var(--u));
-  right: calc(18 * var(--u));
+  top: calc(calc(34 * var(--uh)) + env(safe-area-inset-top, 0px));
+  left: calc(18 * var(--uh));
+  right: calc(18 * var(--uh));
   display: flex;
   flex-direction: column;
   align-items: center;
   /* 승리 줄과 요리 설명 사이를 벌린다 (해민 2026-08-11) */
-  gap: calc(18 * var(--u));
+  gap: calc(18 * var(--uh));
   text-align: center;
 }
 
 .winline {
   font-family: var(--f-display);
-  font-size: calc(40 * var(--u));
+  font-size: calc(40 * var(--uh));
   /* 여름물빛체는 글자 높이가 커서 기본 줄간격이면 아랫줄과 겹친다 (실측) */
   line-height: 1.3;
   letter-spacing: 0.02em;
   /* 박스 없이 흰 글씨 (해민 2026-08-11). 사진 위에 바로 앉으므로 그림자로만 띄운다 */
   color: #fff;
-  text-shadow: 0 calc(3 * var(--u)) calc(14 * var(--u)) rgba(0, 0, 0, 0.5), 0 calc(1 * var(--u)) calc(2 * var(--u)) rgba(0, 0, 0, 0.35);
+  text-shadow: 0 calc(3 * var(--uh)) calc(14 * var(--uh)) rgba(0, 0, 0, 0.5), 0 calc(1 * var(--uh)) calc(2 * var(--uh)) rgba(0, 0, 0, 0.35);
 }
 
 .winlead {
   font-family: var(--f-body);
-  font-size: calc(13 * var(--u));
+  font-size: calc(13 * var(--uh));
   letter-spacing: 0.1em;
   color: #fff;
   opacity: 0.9;
-  text-shadow: 0 calc(2 * var(--u)) calc(10 * var(--u)) rgba(0, 0, 0, 0.5);
+  text-shadow: 0 calc(2 * var(--uh)) calc(10 * var(--uh)) rgba(0, 0, 0, 0.5);
 }
 
 .winline b {
   /* 계절 이름도 같은 흰색이다 (해민: 전부 흰 글씨). 획만 한 겹 둘러 한 단 세게 */
-  -webkit-text-stroke: calc(1.2 * var(--u)) rgba(0, 0, 0, 0.5);
+  -webkit-text-stroke: calc(1.2 * var(--uh)) rgba(0, 0, 0, 0.5);
   paint-order: stroke fill;
 }
 
@@ -815,14 +855,14 @@ body {
   /* 요리 이름은 설명적 텍스트라 얌전한 기본 서체 (해민 2026-08-11) */
   /* 여름물빛체 글자가 라인박스 아래로 흘러내려 승리 줄 밑 여백만 좁아 보인다.
      박스 간격(18px)은 위아래가 같으므로 눈에 맞춰 아래만 내린다 (해민 2026-08-12) */
-  margin-top: calc(14 * var(--u));
+  margin-top: calc(14 * var(--uh));
   font-family: var(--f-body);
-  font-size: calc(16 * var(--u));
+  font-size: calc(16 * var(--uh));
   line-height: 1.35;
   letter-spacing: 0.02em;
   word-break: keep-all;
   color: #fff;
-  text-shadow: 0 calc(2 * var(--u)) calc(12 * var(--u)) rgba(0, 0, 0, 0.5), 0 calc(1 * var(--u)) calc(2 * var(--u)) rgba(0, 0, 0, 0.3);
+  text-shadow: 0 calc(2 * var(--uh)) calc(12 * var(--uh)) rgba(0, 0, 0, 0.5), 0 calc(1 * var(--uh)) calc(2 * var(--uh)) rgba(0, 0, 0, 0.3);
 }
 
 .resultactions {

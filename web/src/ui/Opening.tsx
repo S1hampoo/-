@@ -20,10 +20,13 @@ export function Opening() {
       <div className="openhead">
         {/* 작품명 (해민 2026-08-11 확정) — 프로토타입 시절 "drop", 08-05의 "touch everywhere"를
             차례로 대체한다. season의 이중 의미(계절/간하다)가 한글 부제와 그대로 겹친다. */}
+        {/* 웹폰트 렌더가 아니라 해민이 준 시안 이미지를 두 단어로 잘라 쌓는다
+            (해민 2026-08-12). 점 흩뿌림·연둣빛 획·그림자가 이미 구워져 있어
+            브라우저마다 갈리던 획 렌더가 사라진다. 두 조각은 같은 배율로 잘라
+            원본의 크기 관계를 그대로 쓴다 — 폭 비율 1205 : 1014. */}
         <div className="worktitle">
-          SEASONING
-          <br />
-          the Season!
+          <img className="titleline one" src="/title/seasoning.png" alt="SEASONING the Season!" />
+          <img className="titleline two" src="/title/the-season.png" alt="" />
         </div>
         <div className="worksub">계절을 요리하다</div>
       </div>
