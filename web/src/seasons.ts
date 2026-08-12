@@ -117,14 +117,14 @@ export const SEASONS: readonly Season[] = [
       '솥밥',
     ],
     toys: ['#FF3800', '#FFAF99', '#FFFFFF', '#FFE7E0'],
-    // ⚠️ 준혁 「문장 변수」 표의 F_1~F_5가 여름 SS_1~SS_5와 다섯 줄 전부 글자까지 같다 (복붙 사고).
-    // 변수명은 계약이라 그대로 두고 문구만 원본을 옮겨 적어뒀다 — 진짜 가을 5문장이 오면 text만 교체한다.
+    // 08-07 표의 F_1~F_5는 여름 SS_1~SS_5와 다섯 줄 전부 같았다(복붙 사고). 준혁 갱신본
+    // 「문장 변수」(2026-08-12)로 다섯 줄 교체 — 변수명은 계약이라 그대로다.
     sentences: [
-      { id: 'F_1', text: '밤바다가 다 설명함' },
-      { id: 'F_2', text: '아아 원샷 각 나옴' },
-      { id: 'F_3', text: '휴가 생각에 삶' },
-      { id: 'F_4', text: '옷 고민 제로임' },
-      { id: 'F_5', text: '해 길어서 좋음' },
+      { id: 'F_1', text: '하늘이 다 화보임' },
+      { id: 'F_2', text: '감성이 절로 생김' },
+      { id: 'F_3', text: '괜히 센치해짐' },
+      { id: 'F_4', text: '바람 냄새 좋음' },
+      { id: 'F_5', text: '옷 고르는 맛이 남' },
     ],
   },
   {
@@ -150,13 +150,28 @@ export const SEASONS: readonly Season[] = [
     toys: ['#FFFFFF', '#E8EEF4', '#F2F5F8', '#FFFFFF'],
     sentences: [
       { id: 'W_1', text: '붕어빵이 다 함' },
-      { id: 'W_2', text: '눈발이 다 정화함' },
+      { id: 'W_2', text: '눈밭이 다 정화함' },
       { id: 'W_3', text: '눈사람 보면 힐링' },
-      { id: 'W_4', text: '입김도 낭만이됨' },
+      { id: 'W_4', text: '입김도 낭만임' },
       { id: 'W_5', text: '안씻어도 안 들킴' },
     ],
   },
 ];
+
+/**
+ * 오프닝 배경 (해민 2026-08-12). 계절을 고르기 전에는 어느 계절도 아니어야 하는데
+ * `season(null)`이 봄을 돌려주는 바람에 배경이 봄 키컬러와 같은 초록이었다.
+ * 값은 08-03 모바일 UI v1의 Good Luck 發發發 포스터 그라데이션을 그대로 회수한 것
+ * (커밋 f403736 `GradientBg.tsx`) — 핫핑크 → 소프트핑크 → 흰 → 노랑 → 초록.
+ * 원본 정지점은 0/.26/.5/.72/1 이고 여기서는 균등 배분이라 최대 3% 밀린다.
+ */
+export const OPENING_GRAD: readonly string[] = ['#ff2fb3', '#ff9fd8', '#ffffff', '#ffe83a', '#2fd05e'];
+
+/**
+ * 오프닝 토이 색. 준혁 볼 에셋에 분홍이 없어 흰 에셋에 곱하기로 색을 입힌다 —
+ * 흰 스프라이트 × 색 = 그 색 구슬이라 입체 음영이 살아 있다. 위 포스터 팔레트에서 골랐다.
+ */
+export const OPENING_TOY_TINTS: readonly string[] = ['#ff3fd8', '#ffffff', '#2fd05e'];
 
 export const SEASON_BY_ID = new Map(SEASONS.map((s) => [s.id, s]));
 

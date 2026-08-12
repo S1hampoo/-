@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useTexture } from '@react-three/drei';
 import type { Group, Sprite } from 'three';
 import { useUiStore } from '../store';
-import { season } from '../seasons';
+import { OPENING_TOY_TINTS, season } from '../seasons';
 
 // 준혁 「볼」 시트를 12타일로 자른 것 중 내 계절 색 세 형태 (2026-08-11).
 // 이전에는 구·둥근상자·토러스·캡슐을 절차적으로 그려 조리 단계(밥·고기·야채·소스)를
@@ -28,7 +28,9 @@ export function IngredientField() {
   const team = useUiStore((s) => s.team);
   const group = useRef<Group>(null!);
 
-  const asset = season(team).asset;
+  // 고르기 전에는 계절이 없다 — 흰 에셋에 포스터 팔레트를 곱해 띄운다 (해민 2026-08-12).
+  // season(null)의 봄 폴백을 쓰면 오프닝 화면이 봄 키컬러로 칠해진다.
+  const asset = team ? season(team).asset : 'white';
   // 자기 계절 세 장만 받는다 (장당 ~100KB). 열두 장을 다 받으면 광장 셀룰러에서 낭비다.
   const maps = useTexture(SHAPES.map((sh) => `/balls/${asset}_${sh}.png`));
 
@@ -67,7 +69,12 @@ export function IngredientField() {
     <group ref={group}>
       {toys.map((toy, i) => (
         <sprite key={`${asset}-${i}`} position={[toy.x, toy.y, toy.z]} scale={[toy.s, toy.s, 1]}>
-          <spriteMaterial map={maps[toy.shape]} transparent depthWrite={false} />
+          <spriteMaterial
+            map={maps[toy.shape]}
+            color={team ? '#ffffff' : OPENING_TOY_TINTS[i % OPENING_TOY_TINTS.length]}
+            transparent
+            depthWrite={false}
+          />
         </sprite>
       ))}
     </group>

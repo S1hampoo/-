@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useUiStore } from '../store';
-import { season } from '../seasons';
+import { OPENING_GRAD, season } from '../seasons';
 
 const BG_Z = -3;
 
@@ -15,7 +15,8 @@ export function SeasonBg() {
   const camZ = useThree((s) => s.camera.position.z);
 
   const texture = useMemo(() => {
-    const stops = season(team).grad;
+    // 고르기 전에는 계절이 없다 — season(null)의 봄 폴백을 여기서 쓰면 배경이 봄 키컬러가 된다
+    const stops = team ? season(team).grad : OPENING_GRAD;
     const c = document.createElement('canvas');
     c.width = 2;
     c.height = 512;

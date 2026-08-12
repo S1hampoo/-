@@ -45,8 +45,9 @@ export function Launch() {
       ball.className = 'launchball';
       // converge toward the top center as it recedes — the screen is "over there", not overhead
       ball.style.setProperty('--dx', `${((window.innerWidth / 2 - clientX) * 0.7).toFixed(0)}px`);
-      ball.style.setProperty('--dy', `${(-(clientY + 120)).toFixed(0)}px`);
-      ball.style.setProperty('--size', `${(20 + force * 16).toFixed(0)}px`);
+      // clientY는 실제 화면 좌표라 그대로, 120·크기는 설계 치수라 --u를 태운다 (해민 2026-08-12)
+      ball.style.setProperty('--dy', `calc(${(-clientY).toFixed(0)}px - 120 * var(--u))`);
+      ball.style.setProperty('--size', `calc(${(20 + force * 16).toFixed(0)} * var(--u))`);
       ball.style.setProperty('--c', accentRef.current);
       ball.style.left = `${clientX}px`;
       ball.style.top = `${clientY}px`;
@@ -66,7 +67,7 @@ export function Launch() {
       word.textContent = text;
       // 공과 같은 소실점 — 위쪽 중앙으로 모이며 작아진다
       word.style.setProperty('--dx', `${((window.innerWidth / 2 - clientX) * 0.7).toFixed(0)}px`);
-      word.style.setProperty('--dy', `${(-(clientY + 120)).toFixed(0)}px`);
+      word.style.setProperty('--dy', `calc(${(-clientY).toFixed(0)}px - 120 * var(--u))`);
       word.style.setProperty('--c', accentRef.current);
       word.style.left = `${clientX}px`;
       word.style.top = `${clientY}px`;

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import { Instance, Instances, useTexture } from '@react-three/drei';
 import { useUiStore } from '../store';
-import { season } from '../seasons';
+import { OPENING_TOY_TINTS, season } from '../seasons';
 
 interface Bead {
   x: number;
@@ -22,7 +22,9 @@ export function BeadFrame() {
   const width = useThree((s) => s.viewport.width);
   const height = useThree((s) => s.viewport.height);
   const team = useUiStore((s) => s.team);
-  const asset = season(team).asset;
+  // 고르기 전에는 계절이 없다 — 흰 에셋에 포스터 팔레트를 곱한다 (해민 2026-08-12).
+  // season(null)의 봄 폴백이 오프닝 테두리 구슬을 봄 키컬러로 칠하고 있었다.
+  const asset = team ? season(team).asset : 'white';
   const maps = useTexture(SHAPES.map((sh) => `/balls/${asset}_${sh}.png`));
 
   const beads = useMemo<Bead[]>(() => {
@@ -66,7 +68,13 @@ export function BeadFrame() {
         return (
           <Instances key={`${asset}-${sh}`} limit={Math.max(1, mine.length)} frustumCulled={false}>
             <planeGeometry args={[1, 1]} />
-            <meshBasicMaterial map={maps[si]} transparent depthWrite={false} toneMapped={false} />
+            <meshBasicMaterial
+              map={maps[si]}
+              color={team ? '#ffffff' : OPENING_TOY_TINTS[si % OPENING_TOY_TINTS.length]}
+              transparent
+              depthWrite={false}
+              toneMapped={false}
+            />
             {mine.map((b, i) => (
               <Instance key={i} position={[b.x, b.y, 0]} scale={b.s} />
             ))}
